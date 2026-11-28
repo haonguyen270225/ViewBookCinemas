@@ -1,5 +1,8 @@
 
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
+
+//========================= Tiêu đề trang ========================
 
 const pageTitles = {
     "/admin": "Dashboard",
@@ -22,16 +25,54 @@ const pageTitles = {
     "/admin/settings": "Cài đặt hệ thống"
 };
 
+//========================= Component AdminHeader ========================
+
 function AdminHeader({ onMenuClick, theme, onToggleTheme }) {
     const location = useLocation();
+    const navigate = useNavigate();
+
+    const { user, logout } = useAuth();
 
     const pageTitle =
         pageTitles[location.pathname] || "Quản trị hệ thống";
 
     const isDarkMode = theme === "dark";
 
+    //========================= Thông tin người dùng ========================
+
+    const displayName =
+        user?.fullName ||
+        user?.username ||
+        user?.email ||
+        "Administrator";
+
+    const role = String(
+        user?.roleName || user?.role || "Admin"
+    ).toLowerCase();
+
+    const roleLabel = role === "admin"
+        ? "Quản trị viên"
+        : role === "staff"
+            ? "Nhân viên"
+            : role;
+
+    //========================= Đăng xuất ========================
+
+    const handleLogout = () => {
+        logout();
+
+        navigate("/login", {
+            replace: true
+        });
+    };
+
+    //========================= Giao diện ========================
+
     return (
         <header className="admin-header">
+
+            {/*========================= Header Left ========================*/}
+
             <div className="admin-header-left">
                 <button
                     type="button"
@@ -48,7 +89,12 @@ function AdminHeader({ onMenuClick, theme, onToggleTheme }) {
                 </div>
             </div>
 
+            {/*========================= Header Right ========================*/}
+
             <div className="admin-header-right">
+
+                {/* Chuyển đổi giao diện */}
+
                 <button
                     type="button"
                     className="admin-theme-toggle"
@@ -73,13 +119,18 @@ function AdminHeader({ onMenuClick, theme, onToggleTheme }) {
                     ></i>
                 </button>
 
+                {/* Thông báo */}
+
                 <button
                     type="button"
                     className="admin-header-icon"
                     aria-label="Thông báo"
+                    title="Thông báo"
                 >
                     <i className="bi bi-bell"></i>
                 </button>
+
+                {/* Thông tin tài khoản */}
 
                 <div className="admin-profile">
                     <div className="admin-profile-avatar">
@@ -87,12 +138,23 @@ function AdminHeader({ onMenuClick, theme, onToggleTheme }) {
                     </div>
 
                     <div className="admin-profile-info">
-                        <strong>Administrator</strong>
-                        <span>Quản trị viên</span>
+                        <strong>{displayName}</strong>
+                        <span>{roleLabel}</span>
                     </div>
-
-                    <i className="bi bi-chevron-down admin-profile-arrow"></i>
                 </div>
+
+                {/* Đăng xuất */}
+
+                <button
+                    type="button"
+                    className="admin-logout-button"
+                    onClick={handleLogout}
+                    title="Đăng xuất"
+                >
+                    <i className="bi bi-box-arrow-right"></i>
+                    <span>Đăng xuất</span>
+                </button>
+
             </div>
         </header>
     );
