@@ -20,6 +20,10 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<Movie> Movies { get; set; }
 
+        public DbSet<Genre> Genres { get; set; }
+
+        public DbSet<MovieGenre> MovieGenres { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -86,6 +90,58 @@ namespace ViewBookCinemas.API.Data
 
                 entity.Property(movie => movie.UpdatedAt)
                     .HasColumnType("datetime2");
+            });
+
+            // Genre
+            modelBuilder.Entity<Genre>(entity =>
+            {
+                entity.ToTable("Genres", "dbo");
+
+                entity.HasKey(genre => genre.GenreId);
+
+                entity.Property(genre => genre.GenreName)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.HasIndex(genre => genre.GenreName)
+                    .IsUnique();
+
+                entity.Property(genre => genre.Description)
+                    .HasMaxLength(500);
+
+                entity.Property(genre => genre.Status)
+                    .HasDefaultValue(true)
+                    .IsRequired();
+
+                entity.Property(genre => genre.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(genre => genre.UpdatedAt)
+                    .HasColumnType("datetime2");
+            });
+
+            // Movie - Genre (Many-to-Many)
+            // Thông qua bảng trung gian MovieGenres
+            modelBuilder.Entity<MovieGenre>(entity =>
+            {
+                entity.ToTable("MovieGenres", "dbo");
+
+                entity.HasKey(movieGenre => new
+                {
+                    movieGenre.MovieId,
+                    movieGenre.GenreId
+                });
+
+                entity.HasOne(movieGenre => movieGenre.Movie)
+                    .WithMany(movie => movie.MovieGenres)
+                    .HasForeignKey(movieGenre => movieGenre.MovieId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(movieGenre => movieGenre.Genre)
+                    .WithMany(genre => genre.MovieGenres)
+                    .HasForeignKey(movieGenre => movieGenre.GenreId)
+                    .OnDelete(DeleteBehavior.NoAction);
             });
         }
     }

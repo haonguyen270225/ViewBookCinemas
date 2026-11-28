@@ -67,7 +67,7 @@ namespace ViewBookCinemas.API.Controllers
         }
 
         // GET: api/movies/genre/1
-        [HttpGet("genre/1")]
+        [HttpGet("genre/{genreId:int}")]
         [AllowAnonymous]
         public async Task<IActionResult> GetMoviesByGenre(int genreId)
         {
