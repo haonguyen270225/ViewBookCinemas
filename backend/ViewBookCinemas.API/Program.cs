@@ -9,6 +9,7 @@ using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Implementations;
 using ViewBookCinemas.API.Services.Interfaces;
 
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -37,6 +38,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Authentication services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+
+builder.Services.AddScoped<IMovieService, MovieService>();
 
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException(
@@ -78,6 +81,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddOpenApi();
+
 
 var app = builder.Build();
 

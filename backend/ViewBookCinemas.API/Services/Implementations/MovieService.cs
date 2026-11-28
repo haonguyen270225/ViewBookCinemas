@@ -1,0 +1,130 @@
+﻿
+using Microsoft.EntityFrameworkCore;
+using ViewBookCinemas.API.Data;
+using ViewBookCinemas.API.Models.Entities;
+using ViewBookCinemas.API.Services.Interfaces;
+
+namespace ViewBookCinemas.API.Services.Implementations
+{
+    public class MovieService : IMovieService
+    {
+        private readonly ApplicationDbContext _context;
+
+        public MovieService(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<IEnumerable<Movie>> GetAllMoviesAsync()
+        {
+            return await _context.Movies
+                .AsNoTracking()
+                .OrderByDescending(movie => movie.CreatedAt)
+                .ToListAsync();
+        }
+
+        public async Task<Movie?> GetMovieByIdAsync(int id)
+        {
+            return await _context.Movies
+                .AsNoTracking()
+                .FirstOrDefaultAsync(movie => movie.MovieId == id);
+        }
+
+        public async Task<IEnumerable<Movie>> SearchMoviesAsync(string keyword)
+        {
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                return await GetAllMoviesAsync();
+            }
+
+            keyword = keyword.Trim();
+
+            return await _context.Movies
+                .AsNoTracking()
+                .Where(movie => movie.Title.Contains(keyword))
+                .OrderBy(movie => movie.Title)
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<Movie>> GetMoviesByGenreAsync(int genreId)
+        {
+            return await _context.Movies
+                .AsNoTracking()
+                .Where(movie => _context.Set<Dictionary<string, object>>("MovieGenres")
+                    .Any())
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<Movie>> GetNowShowingMoviesAsync()
+        {
+            return await _context.Movies
+                .AsNoTracking()
+                .Where(movie => movie.Status == "NowShowing")
+                .OrderBy(movie => movie.ReleaseDate)
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<Movie>> GetComingSoonMoviesAsync()
+        {
+            return await _context.Movies
+                .AsNoTracking()
+                .Where(movie => movie.Status == "ComingSoon")
+                .OrderBy(movie => movie.ReleaseDate)
+                .ToListAsync();
+        }
+
+        public async Task<Movie> CreateMovieAsync(Movie movie)
+        {
+            movie.CreatedAt = DateTime.Now;
+
+            _context.Movies.Add(movie);
+            await _context.SaveChangesAsync();
+
+            return movie;
+        }
+
+        public async Task<Movie?> UpdateMovieAsync(int id, Movie movie)
+        {
+            var existingMovie = await _context.Movies
+                .FirstOrDefaultAsync(item => item.MovieId == id);
+
+            if (existingMovie == null)
+            {
+                return null;
+            }
+
+            existingMovie.Title = movie.Title;
+            existingMovie.Description = movie.Description;
+            existingMovie.DurationMinutes = movie.DurationMinutes;
+            existingMovie.ReleaseDate = movie.ReleaseDate;
+            existingMovie.EndDate = movie.EndDate;
+            existingMovie.AgeRating = movie.AgeRating;
+            existingMovie.Language = movie.Language;
+            existingMovie.Director = movie.Director;
+            existingMovie.PosterUrl = movie.PosterUrl;
+            existingMovie.TrailerUrl = movie.TrailerUrl;
+            existingMovie.Status = movie.Status;
+            existingMovie.UpdatedAt = DateTime.Now;
+
+            await _context.SaveChangesAsync();
+
+            return existingMovie;
+        }
+
+        public async Task<bool> DeleteMovieAsync(int id)
+        {
+            var movie = await _context.Movies
+                .FirstOrDefaultAsync(item => item.MovieId == id);
+
+            if (movie == null)
+            {
+                return false;
+            }
+
+            _context.Movies.Remove(movie);
+            await _context.SaveChangesAsync();
+
+            return true;
+        }
+    }
+}
