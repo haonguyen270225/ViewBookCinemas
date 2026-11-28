@@ -7,7 +7,7 @@ using ViewBookCinemas.API.Services.Interfaces;
 namespace ViewBookCinemas.API.Controllers
 {
     [ApiController]
-    [Route("api/[controller]")]
+    [Route("api/movies")]
     public class MovieController : ControllerBase
     {
         private readonly IMovieService _movieService;
@@ -57,15 +57,17 @@ namespace ViewBookCinemas.API.Controllers
         [HttpGet("search")]
         [AllowAnonymous]
         public async Task<IActionResult> SearchMovies(
-            [FromQuery] string keyword)
+            [FromQuery] string? keyword)
         {
-            var movies = await _movieService.SearchMoviesAsync(keyword);
+            var movies = await _movieService.SearchMoviesAsync(
+                keyword ?? string.Empty
+            );
 
             return Ok(movies);
         }
 
         // GET: api/movies/genre/1
-        [HttpGet("genre/{genreId:int}")]
+        [HttpGet("genre/1")]
         [AllowAnonymous]
         public async Task<IActionResult> GetMoviesByGenre(int genreId)
         {
@@ -105,21 +107,22 @@ namespace ViewBookCinemas.API.Controllers
         // POST: api/movies
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> CreateMovie([FromBody] Movie movie)
+        public async Task<IActionResult> CreateMovie(
+            [FromBody] Movie movie)
         {
-            if (movie.DurationMinutes <= 0)
-            {
-                return BadRequest(new
-                {
-                    message = "Thời lượng phim phải lớn hơn 0."
-                });
-            }
-
             if (string.IsNullOrWhiteSpace(movie.Title))
             {
                 return BadRequest(new
                 {
                     message = "Tên phim không được để trống."
+                });
+            }
+
+            if (movie.DurationMinutes <= 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Thời lượng phim phải lớn hơn 0."
                 });
             }
 
@@ -149,14 +152,6 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            if (movie.DurationMinutes <= 0)
-            {
-                return BadRequest(new
-                {
-                    message = "Thời lượng phim phải lớn hơn 0."
-                });
-            }
-
             if (string.IsNullOrWhiteSpace(movie.Title))
             {
                 return BadRequest(new
@@ -165,7 +160,18 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            var updatedMovie = await _movieService.UpdateMovieAsync(id, movie);
+            if (movie.DurationMinutes <= 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Thời lượng phim phải lớn hơn 0."
+                });
+            }
+
+            var updatedMovie = await _movieService.UpdateMovieAsync(
+                id,
+                movie
+            );
 
             if (updatedMovie == null)
             {
