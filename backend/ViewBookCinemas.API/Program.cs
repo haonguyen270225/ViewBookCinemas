@@ -9,7 +9,6 @@ using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Implementations;
 using ViewBookCinemas.API.Services.Interfaces;
 
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -29,6 +28,7 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Database Configuration
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")
@@ -39,23 +39,34 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
+// Movie services
 builder.Services.AddScoped<IMovieService, MovieService>();
 
+// Genre services
+builder.Services.AddScoped<IGenreService, GenreService>();
+
+// JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException(
-        "JWT SecretKey is not configured.");
+        "JWT SecretKey is not configured."
+    );
 
 if (Encoding.UTF8.GetByteCount(jwtSecret) < 32)
 {
     throw new InvalidOperationException(
-        "JWT SecretKey must contain at least 32 bytes.");
+        "JWT SecretKey must contain at least 32 bytes."
+    );
 }
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"]
-    ?? throw new InvalidOperationException("JWT Issuer is not configured.");
+    ?? throw new InvalidOperationException(
+        "JWT Issuer is not configured."
+    );
 
 var jwtAudience = builder.Configuration["Jwt:Audience"]
-    ?? throw new InvalidOperationException("JWT Audience is not configured.");
+    ?? throw new InvalidOperationException(
+        "JWT Audience is not configured."
+    );
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -71,7 +82,8 @@ builder.Services
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtSecret)),
+                Encoding.UTF8.GetBytes(jwtSecret)
+            ),
 
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
@@ -81,7 +93,6 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddOpenApi();
-
 
 var app = builder.Build();
 
