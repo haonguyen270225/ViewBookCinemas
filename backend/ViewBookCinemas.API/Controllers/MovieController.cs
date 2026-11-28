@@ -1,6 +1,6 @@
-﻿
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ViewBookCinemas.API.Models.DTOs;
 using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Interfaces;
 
@@ -17,6 +17,56 @@ namespace ViewBookCinemas.API.Controllers
             _movieService = movieService;
         }
 
+        // Convert Entity to Response DTO
+        private static MovieResponseDto MapToResponse(Movie movie)
+        {
+            return new MovieResponseDto
+            {
+                MovieId = movie.MovieId,
+                Title = movie.Title,
+                Description = movie.Description,
+                DurationMinutes = movie.DurationMinutes,
+                ReleaseDate = movie.ReleaseDate,
+                EndDate = movie.EndDate,
+                AgeRating = movie.AgeRating,
+                Language = movie.Language,
+                Director = movie.Director,
+                PosterUrl = movie.PosterUrl,
+                TrailerUrl = movie.TrailerUrl,
+                Status = movie.Status,
+                CreatedAt = movie.CreatedAt,
+                UpdatedAt = movie.UpdatedAt,
+
+                Genres = movie.MovieGenres
+                    .Where(movieGenre => movieGenre.Genre != null)
+                    .Select(movieGenre => new MovieGenreResponseDto
+                    {
+                        GenreId = movieGenre.GenreId,
+                        GenreName = movieGenre.Genre.GenreName
+                    })
+                    .ToList()
+            };
+        }
+
+        // Convert Request DTO to Entity
+        private static Movie MapToEntity(MovieRequestDto request)
+        {
+            return new Movie
+            {
+                Title = request.Title.Trim(),
+                Description = request.Description,
+                DurationMinutes = request.DurationMinutes,
+                ReleaseDate = request.ReleaseDate,
+                EndDate = request.EndDate,
+                AgeRating = request.AgeRating,
+                Language = request.Language,
+                Director = request.Director,
+                PosterUrl = request.PosterUrl,
+                TrailerUrl = request.TrailerUrl,
+                Status = request.Status.Trim()
+            };
+        }
+
         // GET: api/movies
         [HttpGet]
         [AllowAnonymous]
@@ -24,7 +74,7 @@ namespace ViewBookCinemas.API.Controllers
         {
             var movies = await _movieService.GetAllMoviesAsync();
 
-            return Ok(movies);
+            return Ok(movies.Select(MapToResponse));
         }
 
         // GET: api/movies/5
@@ -50,7 +100,7 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            return Ok(movie);
+            return Ok(MapToResponse(movie));
         }
 
         // GET: api/movies/search?keyword=Avengers
@@ -63,7 +113,7 @@ namespace ViewBookCinemas.API.Controllers
                 keyword ?? string.Empty
             );
 
-            return Ok(movies);
+            return Ok(movies.Select(MapToResponse));
         }
 
         // GET: api/movies/genre/1
@@ -81,7 +131,7 @@ namespace ViewBookCinemas.API.Controllers
 
             var movies = await _movieService.GetMoviesByGenreAsync(genreId);
 
-            return Ok(movies);
+            return Ok(movies.Select(MapToResponse));
         }
 
         // GET: api/movies/now-showing
@@ -91,7 +141,7 @@ namespace ViewBookCinemas.API.Controllers
         {
             var movies = await _movieService.GetNowShowingMoviesAsync();
 
-            return Ok(movies);
+            return Ok(movies.Select(MapToResponse));
         }
 
         // GET: api/movies/coming-soon
@@ -101,39 +151,33 @@ namespace ViewBookCinemas.API.Controllers
         {
             var movies = await _movieService.GetComingSoonMoviesAsync();
 
-            return Ok(movies);
+            return Ok(movies.Select(MapToResponse));
         }
 
         // POST: api/movies
         [HttpPost]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> CreateMovie(
-            [FromBody] Movie movie)
+            [FromBody] MovieRequestDto request)
         {
-            if (string.IsNullOrWhiteSpace(movie.Title))
+            if (request.EndDate.HasValue &&
+                request.ReleaseDate.HasValue &&
+                request.EndDate < request.ReleaseDate)
             {
                 return BadRequest(new
                 {
-                    message = "Tên phim không được để trống."
+                    message = "Ngày kết thúc không được trước ngày khởi chiếu."
                 });
             }
 
-            if (movie.DurationMinutes <= 0)
-            {
-                return BadRequest(new
-                {
-                    message = "Thời lượng phim phải lớn hơn 0."
-                });
-            }
-
-            movie.MovieId = 0;
+            var movie = MapToEntity(request);
 
             var createdMovie = await _movieService.CreateMovieAsync(movie);
 
             return CreatedAtAction(
                 nameof(GetMovieById),
                 new { id = createdMovie.MovieId },
-                createdMovie
+                MapToResponse(createdMovie)
             );
         }
 
@@ -142,7 +186,7 @@ namespace ViewBookCinemas.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateMovie(
             int id,
-            [FromBody] Movie movie)
+            [FromBody] MovieRequestDto request)
         {
             if (id <= 0)
             {
@@ -152,21 +196,17 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            if (string.IsNullOrWhiteSpace(movie.Title))
+            if (request.EndDate.HasValue &&
+                request.ReleaseDate.HasValue &&
+                request.EndDate < request.ReleaseDate)
             {
                 return BadRequest(new
                 {
-                    message = "Tên phim không được để trống."
+                    message = "Ngày kết thúc không được trước ngày khởi chiếu."
                 });
             }
 
-            if (movie.DurationMinutes <= 0)
-            {
-                return BadRequest(new
-                {
-                    message = "Thời lượng phim phải lớn hơn 0."
-                });
-            }
+            var movie = MapToEntity(request);
 
             var updatedMovie = await _movieService.UpdateMovieAsync(
                 id,
@@ -181,7 +221,7 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            return Ok(updatedMovie);
+            return Ok(MapToResponse(updatedMovie));
         }
 
         // DELETE: api/movies/5

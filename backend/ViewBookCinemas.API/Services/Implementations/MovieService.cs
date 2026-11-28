@@ -1,5 +1,4 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using ViewBookCinemas.API.Data;
 using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Interfaces;
@@ -20,6 +19,8 @@ namespace ViewBookCinemas.API.Services.Implementations
         {
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .OrderByDescending(movie => movie.CreatedAt)
                 .ToListAsync();
         }
@@ -29,6 +30,8 @@ namespace ViewBookCinemas.API.Services.Implementations
         {
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .FirstOrDefaultAsync(movie => movie.MovieId == id);
         }
 
@@ -44,6 +47,8 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .Where(movie => movie.Title.Contains(keyword))
                 .OrderBy(movie => movie.Title)
                 .ToListAsync();
@@ -54,6 +59,8 @@ namespace ViewBookCinemas.API.Services.Implementations
         {
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .Where(movie => movie.MovieGenres
                     .Any(movieGenre => movieGenre.GenreId == genreId))
                 .OrderBy(movie => movie.Title)
@@ -65,6 +72,8 @@ namespace ViewBookCinemas.API.Services.Implementations
         {
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .Where(movie => movie.Status == "NowShowing")
                 .OrderBy(movie => movie.ReleaseDate)
                 .ToListAsync();
@@ -75,6 +84,8 @@ namespace ViewBookCinemas.API.Services.Implementations
         {
             return await _context.Movies
                 .AsNoTracking()
+                .Include(movie => movie.MovieGenres)
+                    .ThenInclude(movieGenre => movieGenre.Genre)
                 .Where(movie => movie.Status == "ComingSoon")
                 .OrderBy(movie => movie.ReleaseDate)
                 .ToListAsync();
@@ -118,7 +129,7 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             await _context.SaveChangesAsync();
 
-            return existingMovie;
+            return await GetMovieByIdAsync(id);
         }
 
         // Delete movie
@@ -131,6 +142,9 @@ namespace ViewBookCinemas.API.Services.Implementations
             {
                 return false;
             }
+
+            // Check whether the movie is referenced by other records
+            // before deleting it.
 
             _context.Movies.Remove(movie);
 
