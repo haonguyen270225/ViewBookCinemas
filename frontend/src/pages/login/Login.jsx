@@ -90,7 +90,7 @@ function Login() {
             setIsSubmitting(true);
 
             // Gọi Backend API thông qua AuthContext.
-            await login(
+            const loggedInUser = await login(
                 formData.account,
                 formData.password,
                 formData.rememberMe
@@ -101,7 +101,32 @@ function Login() {
                 "success"
             );
 
-            navigate("/");
+            //========================= Phân luồng theo Role ========================
+
+            const role = String(
+                loggedInUser?.roleName ||
+                loggedInUser?.role ||
+                ""
+            ).trim().toLowerCase();
+
+            switch (role) {
+                case "admin":
+                    // Quản trị viên.
+                    navigate("/admin", { replace: true });
+                    break;
+
+                case "staff":
+                    // Nhân viên.
+                    navigate("/staff", { replace: true });
+                    break;
+
+                case "customer":
+                case "manager":
+                default:
+                    // Khách hàng, Quản lý và các Role khác.
+                    navigate("/", { replace: true });
+                    break;
+            }
 
         } catch (error) {
             showNotification(
