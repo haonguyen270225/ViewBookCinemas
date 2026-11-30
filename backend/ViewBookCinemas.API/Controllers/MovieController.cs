@@ -1,6 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using ViewBookCinemas.API.Models.DTOs;
 using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Interfaces;
@@ -313,17 +315,31 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
-            var isDeleted = await _movieService.DeleteMovieAsync(id);
-
-            if (!isDeleted)
+            try
             {
-                return NotFound(new
+                var isDeleted = await _movieService.DeleteMovieAsync(id);
+
+                if (!isDeleted)
                 {
-                    message = "Không tìm thấy phim cần xóa."
+                    return NotFound(new
+                    {
+                        message = "Không tìm thấy phim cần xóa."
+                    });
+                }
+
+                return NoContent();
+            }
+            catch (DbUpdateException exception)
+                when (exception.InnerException is SqlException sqlException
+                      && sqlException.Number == 547)
+            {
+                return Conflict(new
+                {
+                    message =
+                        "Không thể xóa phim này vì phim đang được sử dụng trong dữ liệu hệ thống (ví dụ: đánh giá, lịch chiếu hoặc lịch sử đặt vé). " +
+                        "Để bảo toàn dữ liệu, vui lòng chuyển trạng thái phim thành 'Ngừng chiếu' thay vì xóa."
                 });
             }
-
-            return NoContent();
         }
     }
 }
