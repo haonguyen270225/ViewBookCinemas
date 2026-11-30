@@ -9,6 +9,7 @@ using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Implementations;
 using ViewBookCinemas.API.Services.Interfaces;
 
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -89,6 +90,8 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
+
+builder.Services.AddScoped<IActorService, ActorService>();
 
 builder.Services.AddAuthorization();
 
