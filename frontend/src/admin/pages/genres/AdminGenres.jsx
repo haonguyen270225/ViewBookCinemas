@@ -1,16 +1,17 @@
 
-import { useMemo, useState } from "react";
-
-import moviesData from "../../../data/movies.js";
+import { useEffect, useMemo, useState } from "react";
 
 import {
     getGenres,
-    saveGenres
+    createGenre,
+    updateGenre,
+    deleteGenre,
+    createSlug
 } from "../../../services/genreService.js";
 
-import "./AdminGenres.css";
+import { getMovies } from "../../../services/movieService.js";
 
-const MOVIE_STORAGE_KEY = "viewbook-admin-movies";
+import "./AdminGenres.css";
 
 const STATUS_OPTIONS = [
     "Đang sử dụng",
@@ -31,39 +32,13 @@ const normalizeName = (value) => {
         .toLocaleLowerCase("vi");
 };
 
-// Tạo slug
-const createSlug = (value) => {
-    return value
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/đ/g, "d")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-};
-
-// Đọc danh sách phim hiện tại
-const getInitialMovies = () => {
-    try {
-        const savedMovies = localStorage.getItem(MOVIE_STORAGE_KEY);
-
-        if (savedMovies) {
-            const parsed = JSON.parse(savedMovies);
-
-            if (Array.isArray(parsed)) {
-                return parsed;
-            }
-        }
-    } catch (error) {
-        console.error("Không thể đọc dữ liệu phim:", error);
-    }
-
-    return moviesData;
-};
-
 function AdminGenres() {
-    const [genres, setGenres] = useState(getGenres);
-    const [movies] = useState(getInitialMovies);
+    const [genres, setGenres] = useState([]);
+    const [movies, setMovies] = useState([]);
+
+    const [isLoading, setIsLoading] = useState(true);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [pageError, setPageError] = useState("");
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("Tất cả");
@@ -71,6 +46,34 @@ function AdminGenres() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingGenre, setEditingGenre] = useState(null);
     const [formData, setFormData] = useState(EMPTY_FORM);
+
+    // Tải dữ liệu từ API
+    const loadData = async () => {
+        setIsLoading(true);
+        setPageError("");
+
+        try {
+            const [genreData, movieData] = await Promise.all([
+                getGenres(),
+                getMovies()
+            ]);
+
+            setGenres(genreData);
+            setMovies(movieData);
+        } catch (error) {
+            console.error("Không thể tải dữ liệu quản lý thể loại:", error);
+
+            setPageError(
+                error.message || "Không thể tải dữ liệu từ máy chủ."
+            );
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadData();
+    }, []);
 
     // Đếm số phim thuộc thể loại
     const getMovieCount = (genreName) => {
@@ -114,19 +117,6 @@ function AdminGenres() {
         }).sort((a, b) => a.name.localeCompare(b.name, "vi"));
     }, [genres, searchTerm, selectedStatus]);
 
-    // Lưu dữ liệu thông qua genreService
-    const updateGenres = (newGenres) => {
-        const isSaved = saveGenres(newGenres);
-
-        if (!isSaved) {
-            alert("Không thể lưu dữ liệu trên trình duyệt.");
-            return false;
-        }
-
-        setGenres(newGenres);
-        return true;
-    };
-
     // Mở form thêm
     const handleOpenCreate = () => {
         setEditingGenre(null);
@@ -149,6 +139,8 @@ function AdminGenres() {
 
     // Đóng form
     const handleCloseModal = () => {
+        if (isSubmitting) return;
+
         setIsModalOpen(false);
         setEditingGenre(null);
         setFormData({ ...EMPTY_FORM });
@@ -165,13 +157,25 @@ function AdminGenres() {
     };
 
     // Thêm hoặc cập nhật thể loại
-    const handleSubmit = (event) => {
+    const handleSubmit = async (event) => {
         event.preventDefault();
+
+        if (isSubmitting) return;
 
         const name = formData.name.trim();
 
         if (!name) {
             alert("Vui lòng nhập tên thể loại.");
+            return;
+        }
+
+        if (name.length > 100) {
+            alert("Tên thể loại không được vượt quá 100 ký tự.");
+            return;
+        }
+
+        if (formData.description.trim().length > 500) {
+            alert("Mô tả không được vượt quá 500 ký tự.");
             return;
         }
 
@@ -186,32 +190,57 @@ function AdminGenres() {
         }
 
         const genreData = {
-            ...(editingGenre || {}),
-
-            id: editingGenre?.id || `genre-${Date.now()}`,
             name,
-            slug: createSlug(name),
             description: formData.description.trim(),
-            status: formData.status
+            status: formData.status,
+            slug: createSlug(name)
         };
 
-        const updatedGenres = editingGenre
-            ? genres.map((genre) =>
-                genre.id === editingGenre.id
-                    ? genreData
-                    : genre
-            )
-            : [...genres, genreData];
+        setIsSubmitting(true);
 
-        const isSaved = updateGenres(updatedGenres);
+        try {
+            if (editingGenre) {
+                const updatedGenre = await updateGenre(
+                    editingGenre.id,
+                    genreData
+                );
 
-        if (isSaved) {
-            handleCloseModal();
+                setGenres((current) =>
+                    current.map((genre) =>
+                        genre.id === editingGenre.id
+                            ? updatedGenre
+                            : genre
+                    )
+                );
+
+                alert("Cập nhật thể loại thành công.");
+            } else {
+                const createdGenre = await createGenre(genreData);
+
+                setGenres((current) => [
+                    ...current,
+                    createdGenre
+                ]);
+
+                alert("Thêm thể loại thành công.");
+            }
+
+            setIsModalOpen(false);
+            setEditingGenre(null);
+            setFormData({ ...EMPTY_FORM });
+        } catch (error) {
+            console.error("Lỗi lưu thể loại:", error);
+
+            alert(
+                error.message || "Không thể lưu thể loại."
+            );
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
     // Xóa thể loại
-    const handleDelete = (genre) => {
+    const handleDelete = async (genre) => {
         const movieCount = getMovieCount(genre.name);
 
         if (movieCount > 0) {
@@ -227,9 +256,21 @@ function AdminGenres() {
 
         if (!confirmed) return;
 
-        updateGenres(
-            genres.filter((item) => item.id !== genre.id)
-        );
+        try {
+            await deleteGenre(genre.id);
+
+            setGenres((current) =>
+                current.filter((item) => item.id !== genre.id)
+            );
+
+            alert("Xóa thể loại thành công.");
+        } catch (error) {
+            console.error("Lỗi xóa thể loại:", error);
+
+            alert(
+                error.message || "Không thể xóa thể loại."
+            );
+        }
     };
 
     // Xóa bộ lọc
@@ -365,115 +406,155 @@ function AdminGenres() {
                     </span>
                 </div>
 
-                {/* Bảng */}
-                <div className="admin-table-wrapper">
-                    <table className="admin-table admin-genres-table">
-                        <thead>
-                            <tr>
-                                <th>STT</th>
-                                <th>TÊN THỂ LOẠI</th>
-                                <th>SLUG</th>
-                                <th>SỐ PHIM</th>
-                                <th>TRẠNG THÁI</th>
-                                <th>THAO TÁC</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {filteredGenres.map((genre, index) => (
-                                <tr key={genre.id}>
-                                    <td>{index + 1}</td>
-
-                                    <td>
-                                        <div className="admin-genre-info">
-                                            <div className="admin-genre-avatar">
-                                                <i className="bi bi-tag-fill"></i>
-                                            </div>
-
-                                            <div>
-                                                <strong>{genre.name}</strong>
-
-                                                <span>
-                                                    {genre.description ||
-                                                        "Chưa có mô tả"}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </td>
-
-                                    <td>
-                                        <span className="admin-genre-slug">
-                                            {genre.slug}
-                                        </span>
-                                    </td>
-
-                                    <td>
-                                        <span className="admin-genre-count">
-                                            {getMovieCount(genre.name)} phim
-                                        </span>
-                                    </td>
-
-                                    <td>
-                                        <span
-                                            className={`admin-genre-status ${
-                                                genre.status === "Đang sử dụng"
-                                                    ? "active"
-                                                    : "inactive"
-                                            }`}
-                                        >
-                                            {genre.status}
-                                        </span>
-                                    </td>
-
-                                    <td>
-                                        <div className="admin-genre-actions">
-                                            <button
-                                                type="button"
-                                                className="edit"
-                                                title="Chỉnh sửa"
-                                                onClick={() =>
-                                                    handleOpenEdit(genre)
-                                                }
-                                            >
-                                                <i className="bi bi-pencil-square"></i>
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                className="delete"
-                                                title="Xóa thể loại"
-                                                onClick={() =>
-                                                    handleDelete(genre)
-                                                }
-                                            >
-                                                <i className="bi bi-trash3"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-
-                    {filteredGenres.length === 0 && (
-                        <div className="admin-genres-empty">
-                            <i className="bi bi-tags"></i>
-
-                            <h5>Không tìm thấy thể loại</h5>
-
-                            <p>
-                                Hãy thử thay đổi từ khóa hoặc điều kiện lọc.
-                            </p>
-
-                            <button
-                                type="button"
-                                onClick={handleClearFilters}
-                            >
-                                Xóa bộ lọc
-                            </button>
+                {/* Loading */}
+                {isLoading && (
+                    <div className="admin-genres-empty">
+                        <div
+                            className="spinner-border text-danger"
+                            role="status"
+                        >
+                            <span className="visually-hidden">
+                                Đang tải...
+                            </span>
                         </div>
-                    )}
-                </div>
+
+                        <p className="mt-3">
+                            Đang tải danh sách thể loại...
+                        </p>
+                    </div>
+                )}
+
+                {/* Lỗi tải dữ liệu */}
+                {!isLoading && pageError && (
+                    <div className="admin-genres-empty">
+                        <i className="bi bi-exclamation-circle text-danger"></i>
+
+                        <h5>Không thể tải dữ liệu</h5>
+
+                        <p>{pageError}</p>
+
+                        <button
+                            type="button"
+                            onClick={loadData}
+                        >
+                            Thử lại
+                        </button>
+                    </div>
+                )}
+
+                {/* Bảng */}
+                {!isLoading && !pageError && (
+                    <>
+                        <div className="admin-table-wrapper">
+                            <table className="admin-table admin-genres-table">
+                                <thead>
+                                    <tr>
+                                        <th>STT</th>
+                                        <th>TÊN THỂ LOẠI</th>
+                                        <th>SLUG</th>
+                                        <th>SỐ PHIM</th>
+                                        <th>TRẠNG THÁI</th>
+                                        <th>THAO TÁC</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {filteredGenres.map((genre, index) => (
+                                        <tr key={genre.id}>
+                                            <td>{index + 1}</td>
+
+                                            <td>
+                                                <div className="admin-genre-info">
+                                                    <div className="admin-genre-avatar">
+                                                        <i className="bi bi-tag-fill"></i>
+                                                    </div>
+
+                                                    <div>
+                                                        <strong>{genre.name}</strong>
+
+                                                        <span>
+                                                            {genre.description ||
+                                                                "Chưa có mô tả"}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            <td>
+                                                <span className="admin-genre-slug">
+                                                    {genre.slug}
+                                                </span>
+                                            </td>
+
+                                            <td>
+                                                <span className="admin-genre-count">
+                                                    {getMovieCount(genre.name)} phim
+                                                </span>
+                                            </td>
+
+                                            <td>
+                                                <span
+                                                    className={`admin-genre-status ${
+                                                        genre.status === "Đang sử dụng"
+                                                            ? "active"
+                                                            : "inactive"
+                                                    }`}
+                                                >
+                                                    {genre.status}
+                                                </span>
+                                            </td>
+
+                                            <td>
+                                                <div className="admin-genre-actions">
+                                                    <button
+                                                        type="button"
+                                                        className="edit"
+                                                        title="Chỉnh sửa"
+                                                        onClick={() =>
+                                                            handleOpenEdit(genre)
+                                                        }
+                                                    >
+                                                        <i className="bi bi-pencil-square"></i>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        className="delete"
+                                                        title="Xóa thể loại"
+                                                        onClick={() =>
+                                                            handleDelete(genre)
+                                                        }
+                                                    >
+                                                        <i className="bi bi-trash3"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+
+                            {filteredGenres.length === 0 && (
+                                <div className="admin-genres-empty">
+                                    <i className="bi bi-tags"></i>
+
+                                    <h5>Không tìm thấy thể loại</h5>
+
+                                    <p>
+                                        Hãy thử thay đổi từ khóa hoặc điều kiện lọc.
+                                    </p>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleClearFilters}
+                                    >
+                                        Xóa bộ lọc
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
             </section>
 
             {/* Modal */}
@@ -506,6 +587,7 @@ function AdminGenres() {
                                 type="button"
                                 onClick={handleCloseModal}
                                 aria-label="Đóng"
+                                disabled={isSubmitting}
                             >
                                 <i className="bi bi-x-lg"></i>
                             </button>
@@ -524,10 +606,12 @@ function AdminGenres() {
                                     id="genreName"
                                     name="name"
                                     type="text"
+                                    maxLength={100}
                                     value={formData.name}
                                     onChange={handleChange}
                                     placeholder="Ví dụ: Hành động..."
                                     required
+                                    disabled={isSubmitting}
                                 />
                             </div>
 
@@ -540,9 +624,11 @@ function AdminGenres() {
                                     id="genreDescription"
                                     name="description"
                                     rows="4"
+                                    maxLength={500}
                                     value={formData.description}
                                     onChange={handleChange}
                                     placeholder="Nhập mô tả thể loại..."
+                                    disabled={isSubmitting}
                                 />
                             </div>
 
@@ -556,6 +642,7 @@ function AdminGenres() {
                                     name="status"
                                     value={formData.status}
                                     onChange={handleChange}
+                                    disabled={isSubmitting}
                                 >
                                     {STATUS_OPTIONS.map((status) => (
                                         <option key={status} value={status}>
@@ -570,6 +657,7 @@ function AdminGenres() {
                                     type="button"
                                     className="cancel"
                                     onClick={handleCloseModal}
+                                    disabled={isSubmitting}
                                 >
                                     Hủy
                                 </button>
@@ -577,12 +665,22 @@ function AdminGenres() {
                                 <button
                                     type="submit"
                                     className="submit"
+                                    disabled={isSubmitting}
                                 >
-                                    <i className="bi bi-check-lg"></i>
+                                    {isSubmitting ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm"></span>
+                                            Đang lưu...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <i className="bi bi-check-lg"></i>
 
-                                    {editingGenre
-                                        ? "Lưu thay đổi"
-                                        : "Thêm thể loại"}
+                                            {editingGenre
+                                                ? "Lưu thay đổi"
+                                                : "Thêm thể loại"}
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         </form>
