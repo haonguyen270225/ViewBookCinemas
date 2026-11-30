@@ -7,7 +7,7 @@ using ViewBookCinemas.API.Services.Interfaces;
 namespace ViewBookCinemas.API.Controllers
 {
     [ApiController]
-    [Route("api/[controller]")]
+    [Route("api/actors")]
     public class ActorController : ControllerBase
     {
         private readonly IActorService _actorService;
