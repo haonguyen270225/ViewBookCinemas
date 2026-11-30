@@ -284,6 +284,7 @@ namespace ViewBookCinemas.API.Data
                     .HasColumnType("datetime2");
             });
 
+
             // CinemaRoom - Cinema
             modelBuilder.Entity<CinemaRoom>(entity =>
             {
@@ -292,12 +293,38 @@ namespace ViewBookCinemas.API.Data
                 entity.HasKey(room => room.RoomId);
 
                 entity.Property(room => room.RoomId)
-                    .HasColumnName("RoomId");
+                    .HasColumnName("RoomId")
+                    .ValueGeneratedOnAdd();
 
                 entity.Property(room => room.CinemaId)
                     .HasColumnName("CinemaId")
                     .IsRequired();
+
+                entity.Property(room => room.RoomName)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(room => room.RoomType)
+                    .HasMaxLength(30)
+                    .IsUnicode(false);
+
+                entity.Property(room => room.Capacity)
+                    .IsRequired();
+
+                entity.Property(room => room.Status)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .HasDefaultValue("Active")
+                    .IsRequired();
+
+                entity.Property(room => room.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(room => room.UpdatedAt)
+                    .HasColumnType("datetime2");
             });
+
         }
     }
 }
