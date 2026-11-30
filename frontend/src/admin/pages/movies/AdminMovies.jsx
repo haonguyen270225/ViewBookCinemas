@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
     getMovies,
+    getActiveGenres,
     createMovie,
     updateMovie,
     deleteMovie
@@ -16,40 +17,12 @@ const STATUS_OPTIONS = [
     "Ngừng chiếu"
 ];
 
-const GENRE_OPTIONS = [
-    "Hành động",
-    "Phiêu lưu",
-    "Hoạt hình",
-    "Hài",
-    "Tội phạm",
-    "Tài liệu",
-    "Chính kịch",
-    "Gia đình",
-    "Giả tưởng",
-    "Kinh dị",
-    "Bí ẩn",
-    "Lãng mạn",
-    "Khoa học viễn tưởng",
-    "Thể thao",
-    "Giật gân",
-    "Chiến tranh",
-    "Tâm lý",
-    "Âm nhạc"
-];
-
-const COUNTRY_OPTIONS = [
-    "Việt Nam",
-    "Mỹ",
-    "Hàn Quốc",
-    "Nhật Bản",
-    "Trung Quốc",
-    "Thái Lan",
-    "Ấn Độ",
-    "Anh",
-    "Pháp",
-    "Đức",
-    "Canada",
-    "Úc"
+const AGE_RATING_OPTIONS = [
+    "P",
+    "K",
+    "T13",
+    "T16",
+    "T18"
 ];
 
 const EMPTY_FORM = {
@@ -58,31 +31,25 @@ const EMPTY_FORM = {
     trailerUrl: "",
     genres: "",
     duration: 120,
-    rating: 8,
     ageRating: "T13",
-    country: "Việt Nam",
-    status: "Đang chiếu",
+    language: "",
+    director: "",
+    status: "Sắp chiếu",
     releaseDate: "",
-    description: "",
-    isFeatured: false
-};
-
-// Chuyển tên phim thành slug
-const createSlug = (value) => {
-    return value
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/đ/g, "d")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
+    endDate: "",
+    description: ""
 };
 
 // Định dạng ngày
 const formatDate = (value) => {
     if (!value) return "Chưa cập nhật";
 
-    const [year, month, day] = value.split("-");
+    const dateValue = String(value).substring(0, 10);
+    const [year, month, day] = dateValue.split("-");
+
+    if (!year || !month || !day) {
+        return "Chưa cập nhật";
+    }
 
     return new Date(
         Number(year),
@@ -99,63 +66,96 @@ const getStatusClass = (status) => {
     return "stopped";
 };
 
+// Chuẩn hóa ngày nhận từ API
+const normalizeDate = (value) => {
+    if (!value) return "";
+
+    return String(value).substring(0, 10);
+};
+
+// Chuyển danh sách thể loại thành chuỗi
+const formatGenres = (genres) => {
+    if (!Array.isArray(genres)) return "";
+
+    return genres.join(", ");
+};
+
 function AdminMovies() {
     const [movies, setMovies] = useState([]);
+    const [availableGenres, setAvailableGenres] = useState([]);
+
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
+    const [loadError, setLoadError] = useState("");
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("Tất cả");
     const [selectedGenre, setSelectedGenre] = useState("Tất cả");
-    const [selectedCountry, setSelectedCountry] = useState("Tất cả");
+    const [selectedLanguage, setSelectedLanguage] = useState("Tất cả");
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingMovie, setEditingMovie] = useState(null);
 
-    const [formData, setFormData] = useState(EMPTY_FORM);
+    const [formData, setFormData] = useState({ ...EMPTY_FORM });
 
-    // Tải danh sách phim từ movieService
+    // =====================================================
+    // LOAD DATA FROM API
+    // =====================================================
+
+    const loadData = async () => {
+        setIsLoading(true);
+        setLoadError("");
+
+        try {
+            const [movieData, genreData] = await Promise.all([
+                getMovies(),
+                getActiveGenres()
+            ]);
+
+            setMovies(Array.isArray(movieData) ? movieData : []);
+            setAvailableGenres(Array.isArray(genreData) ? genreData : []);
+        } catch (error) {
+            console.error("Không thể tải dữ liệu quản lý phim:", error);
+
+            setLoadError(
+                error.message || "Không thể tải dữ liệu từ máy chủ."
+            );
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     useEffect(() => {
-        const loadMovies = async () => {
-            try {
-                const data = await getMovies();
-                setMovies(data);
-            } catch (error) {
-                console.error("Không thể tải dữ liệu phim:", error);
-                alert("Không thể tải danh sách phim.");
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        loadMovies();
+        loadData();
     }, []);
 
-    // Danh sách thể loại từ dữ liệu phim và danh sách gợi ý
+    // =====================================================
+    // FILTER OPTIONS
+    // =====================================================
+
+    // Danh sách thể loại lấy từ Genres API
     const genres = useMemo(() => {
-        const allGenres = [
-            ...GENRE_OPTIONS,
-            ...movies.flatMap((movie) => movie.genres || [])
-        ];
+        return availableGenres
+            .map((genre) => genre.name)
+            .filter(Boolean)
+            .sort((a, b) => a.localeCompare(b, "vi"));
+    }, [availableGenres]);
 
-        return [...new Set(allGenres)].sort((a, b) =>
+    // Danh sách ngôn ngữ lấy từ dữ liệu phim
+    const languages = useMemo(() => {
+        const allLanguages = movies
+            .map((movie) => movie.language)
+            .filter(Boolean);
+
+        return [...new Set(allLanguages)].sort((a, b) =>
             a.localeCompare(b, "vi")
         );
     }, [movies]);
 
-    // Danh sách quốc gia từ dữ liệu phim và danh sách gợi ý
-    const countries = useMemo(() => {
-        const allCountries = [
-            ...COUNTRY_OPTIONS,
-            ...movies.map((movie) => movie.country).filter(Boolean)
-        ];
+    // =====================================================
+    // STATISTICS
+    // =====================================================
 
-        return [...new Set(allCountries)].sort((a, b) =>
-            a.localeCompare(b, "vi")
-        );
-    }, [movies]);
-
-    // Thống kê phim
     const statistics = useMemo(() => {
         return {
             total: movies.length,
@@ -174,37 +174,37 @@ function AdminMovies() {
         };
     }, [movies]);
 
-    // Tìm kiếm và lọc phim
+    // =====================================================
+    // SEARCH AND FILTER
+    // =====================================================
+
     const filteredMovies = useMemo(() => {
         const keyword = searchTerm.trim().toLowerCase();
 
         return movies.filter((movie) => {
-            // Tìm kiếm theo tên phim hoặc quốc gia
             const matchesSearch =
                 !keyword ||
                 movie.title?.toLowerCase().includes(keyword) ||
-                movie.country?.toLowerCase().includes(keyword);
+                movie.director?.toLowerCase().includes(keyword) ||
+                movie.language?.toLowerCase().includes(keyword);
 
-            // Lọc theo trạng thái
             const matchesStatus =
                 selectedStatus === "Tất cả" ||
                 movie.status === selectedStatus;
 
-            // Lọc theo thể loại
             const matchesGenre =
                 selectedGenre === "Tất cả" ||
                 movie.genres?.includes(selectedGenre);
 
-            // Lọc theo quốc gia
-            const matchesCountry =
-                selectedCountry === "Tất cả" ||
-                movie.country === selectedCountry;
+            const matchesLanguage =
+                selectedLanguage === "Tất cả" ||
+                movie.language === selectedLanguage;
 
             return (
                 matchesSearch &&
                 matchesStatus &&
                 matchesGenre &&
-                matchesCountry
+                matchesLanguage
             );
         });
     }, [
@@ -212,8 +212,12 @@ function AdminMovies() {
         searchTerm,
         selectedStatus,
         selectedGenre,
-        selectedCountry
+        selectedLanguage
     ]);
+
+    // =====================================================
+    // MODAL
+    // =====================================================
 
     // Mở form thêm phim
     const handleOpenCreate = () => {
@@ -228,17 +232,17 @@ function AdminMovies() {
 
         setFormData({
             title: movie.title || "",
-            posterUrl: "",
-            trailerUrl: movie.trailerUrl || movie.trailerPageUrl || "",
-            genres: (movie.genres || []).join(", "),
+            posterUrl: movie.posterUrl || movie.poster || "",
+            trailerUrl: movie.trailerUrl || "",
+            genres: formatGenres(movie.genres),
             duration: movie.duration || 120,
-            rating: movie.rating ?? 0,
             ageRating: movie.ageRating || "T13",
-            country: movie.country || "",
-            status: movie.status || "Đang chiếu",
-            releaseDate: movie.releaseDate || "",
-            description: movie.description || "",
-            isFeatured: Boolean(movie.isFeatured)
+            language: movie.language || "",
+            director: movie.director || "",
+            status: movie.status || "Sắp chiếu",
+            releaseDate: normalizeDate(movie.releaseDate),
+            endDate: normalizeDate(movie.endDate),
+            description: movie.description || ""
         });
 
         setIsModalOpen(true);
@@ -253,17 +257,23 @@ function AdminMovies() {
         setFormData({ ...EMPTY_FORM });
     };
 
-    // Cập nhật dữ liệu form
+    // =====================================================
+    // FORM HANDLING
+    // =====================================================
+
     const handleChange = (event) => {
-        const { name, value, type, checked } = event.target;
+        const { name, value } = event.target;
 
         setFormData((current) => ({
             ...current,
-            [name]: type === "checkbox" ? checked : value
+            [name]: value
         }));
     };
 
-    // Thêm hoặc cập nhật phim
+    // =====================================================
+    // CREATE / UPDATE MOVIE
+    // =====================================================
+
     const handleSubmit = async (event) => {
         event.preventDefault();
 
@@ -274,60 +284,101 @@ function AdminMovies() {
             .map((genre) => genre.trim())
             .filter(Boolean);
 
-        if (!title || movieGenres.length === 0) {
-            alert("Vui lòng nhập tên phim và ít nhất một thể loại.");
+        const duration = Number(formData.duration);
+
+        // Kiểm tra tên phim
+        if (!title) {
+            alert("Vui lòng nhập tên phim.");
             return;
         }
 
+        // Kiểm tra thể loại
+        if (movieGenres.length === 0) {
+            alert("Vui lòng chọn ít nhất một thể loại.");
+            return;
+        }
+
+        // Kiểm tra thể loại có đang hoạt động không
+        const invalidGenres = movieGenres.filter(
+            (genreName) =>
+                !availableGenres.some(
+                    (genre) =>
+                        genre.name.localeCompare(
+                            genreName,
+                            "vi",
+                            { sensitivity: "base" }
+                        ) === 0
+                )
+        );
+
+        if (invalidGenres.length > 0) {
+            alert(
+                `Thể loại không hợp lệ hoặc đã ngừng hoạt động: ${invalidGenres.join(", ")}`
+            );
+            return;
+        }
+
+        // Kiểm tra thời lượng
+        if (!Number.isInteger(duration) || duration < 1 || duration > 1000) {
+            alert("Thời lượng phim phải là số nguyên từ 1 đến 1000 phút.");
+            return;
+        }
+
+        // Kiểm tra ngày khởi chiếu và kết thúc
+        if (
+            formData.releaseDate &&
+            formData.endDate &&
+            formData.endDate < formData.releaseDate
+        ) {
+            alert("Ngày kết thúc không được trước ngày khởi chiếu.");
+            return;
+        }
+
+        // Kiểm tra trạng thái
+        if (!STATUS_OPTIONS.includes(formData.status)) {
+            alert("Trạng thái phim không hợp lệ.");
+            return;
+        }
+
+        // Giữ poster hiện tại nếu không nhập URL mới
         const currentPoster =
             formData.posterUrl.trim() ||
+            editingMovie?.posterUrl ||
             editingMovie?.poster ||
-            "https://placehold.co/300x450?text=No+Poster";
+            null;
 
+        // Dữ liệu gửi tới movieService
         const movieData = {
-            ...(editingMovie || {}),
-
             title,
 
-            poster: currentPoster,
+            posterUrl: currentPoster,
 
-            backdropUrl:
-                editingMovie?.backdropUrl || currentPoster,
+            trailerUrl: formData.trailerUrl.trim(),
 
-            genres: movieGenres,
+            genres: [...new Set(movieGenres)],
 
-            duration: Number(formData.duration),
-
-            rating: Number(formData.rating),
+            duration,
 
             ageRating: formData.ageRating,
 
-            country: formData.country.trim(),
+            language: formData.language.trim(),
+
+            director: formData.director.trim(),
 
             status: formData.status,
 
             releaseDate: formData.releaseDate || null,
 
-            description: formData.description.trim(),
+            endDate: formData.endDate || null,
 
-            isFeatured: formData.isFeatured,
-
-            slug: createSlug(title),
-
-            displayOrder:
-                editingMovie?.displayOrder ??
-                movies.length + 1,
-
-            trailerUrl: formData.trailerUrl.trim(),
-
-            trailerPageUrl: editingMovie?.trailerPageUrl || ""
+            description: formData.description.trim()
         };
 
         setIsSaving(true);
 
         try {
             if (editingMovie) {
-                // Cập nhật phim thông qua service
+                // Cập nhật phim
                 const updatedMovie = await updateMovie(
                     editingMovie.id,
                     movieData
@@ -340,14 +391,18 @@ function AdminMovies() {
                             : movie
                     )
                 );
+
+                alert("Cập nhật phim thành công.");
             } else {
-                // Thêm phim thông qua service
+                // Thêm phim
                 const newMovie = await createMovie(movieData);
 
                 setMovies((currentMovies) => [
                     ...currentMovies,
                     newMovie
                 ]);
+
+                alert("Thêm phim thành công.");
             }
 
             setIsModalOpen(false);
@@ -364,7 +419,10 @@ function AdminMovies() {
         }
     };
 
-    // Xóa phim
+    // =====================================================
+    // DELETE MOVIE
+    // =====================================================
+
     const handleDelete = async (movie) => {
         const confirmed = window.confirm(
             `Bạn có chắc chắn muốn xóa phim "${movie.title}" không?`
@@ -380,6 +438,8 @@ function AdminMovies() {
                     (item) => String(item.id) !== String(movie.id)
                 )
             );
+
+            alert("Xóa phim thành công.");
         } catch (error) {
             console.error("Không thể xóa phim:", error);
 
@@ -389,25 +449,62 @@ function AdminMovies() {
         }
     };
 
-    // Xóa bộ lọc
+    // =====================================================
+    // CLEAR FILTERS
+    // =====================================================
+
     const handleClearFilters = () => {
         setSearchTerm("");
         setSelectedStatus("Tất cả");
         setSelectedGenre("Tất cả");
-        setSelectedCountry("Tất cả");
+        setSelectedLanguage("Tất cả");
     };
 
-    // Trạng thái tải dữ liệu
+    // =====================================================
+    // LOADING STATE
+    // =====================================================
+
     if (isLoading) {
         return (
             <div className="admin-movies">
                 <div className="admin-movies-empty">
                     <i className="bi bi-hourglass-split"></i>
                     <h5>Đang tải danh sách phim...</h5>
+                    <p>Vui lòng chờ trong giây lát.</p>
                 </div>
             </div>
         );
     }
+
+    // =====================================================
+    // ERROR STATE
+    // =====================================================
+
+    if (loadError) {
+        return (
+            <div className="admin-movies">
+                <div className="admin-movies-empty">
+                    <i className="bi bi-exclamation-circle"></i>
+
+                    <h5>Không thể tải dữ liệu phim</h5>
+
+                    <p>{loadError}</p>
+
+                    <button
+                        type="button"
+                        onClick={loadData}
+                    >
+                        <i className="bi bi-arrow-clockwise"></i>
+                        {" "}Thử lại
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    // =====================================================
+    // RENDER
+    // =====================================================
 
     return (
         <div className="admin-movies">
@@ -490,7 +587,7 @@ function AdminMovies() {
 
                         <input
                             type="search"
-                            placeholder="Tìm kiếm tên phim hoặc quốc gia..."
+                            placeholder="Tìm tên phim, đạo diễn hoặc ngôn ngữ..."
                             value={searchTerm}
                             onChange={(event) =>
                                 setSearchTerm(event.target.value)
@@ -544,24 +641,24 @@ function AdminMovies() {
                         </select>
                     </div>
 
-                    {/* Lọc quốc gia */}
+                    {/* Lọc ngôn ngữ */}
                     <div className="admin-movies-filter">
-                        <label htmlFor="adminMovieCountry">
-                            Quốc gia
+                        <label htmlFor="adminMovieLanguage">
+                            Ngôn ngữ
                         </label>
 
                         <select
-                            id="adminMovieCountry"
-                            value={selectedCountry}
+                            id="adminMovieLanguage"
+                            value={selectedLanguage}
                             onChange={(event) =>
-                                setSelectedCountry(event.target.value)
+                                setSelectedLanguage(event.target.value)
                             }
                         >
-                            <option value="Tất cả">Tất cả quốc gia</option>
+                            <option value="Tất cả">Tất cả ngôn ngữ</option>
 
-                            {countries.map((country) => (
-                                <option key={country} value={country}>
-                                    {country}
+                            {languages.map((language) => (
+                                <option key={language} value={language}>
+                                    {language}
                                 </option>
                             ))}
                         </select>
@@ -600,7 +697,7 @@ function AdminMovies() {
                                 <th>THỂ LOẠI</th>
                                 <th>THỜI LƯỢNG</th>
                                 <th>NGÀY KHỞI CHIẾU</th>
-                                <th>ĐÁNH GIÁ</th>
+                                <th>ĐẠO DIỄN</th>
                                 <th>TRẠNG THÁI</th>
                                 <th>THAO TÁC</th>
                             </tr>
@@ -612,7 +709,10 @@ function AdminMovies() {
                                     <td>
                                         <div className="admin-movie-info">
                                             <img
-                                                src={movie.poster}
+                                                src={
+                                                    movie.poster ||
+                                                    "https://placehold.co/80x120?text=No+Image"
+                                                }
                                                 alt={movie.title}
                                                 onError={(event) => {
                                                     event.currentTarget.src =
@@ -624,15 +724,10 @@ function AdminMovies() {
                                                 <strong>{movie.title}</strong>
 
                                                 <span>
-                                                    {movie.country} · {movie.ageRating}
+                                                    {movie.language || "Chưa cập nhật"}
+                                                    {" · "}
+                                                    {movie.ageRating || "Chưa phân loại"}
                                                 </span>
-
-                                                {movie.isFeatured && (
-                                                    <small>
-                                                        <i className="bi bi-star-fill"></i>
-                                                        Phim nổi bật
-                                                    </small>
-                                                )}
                                             </div>
                                         </div>
                                     </td>
@@ -640,20 +735,23 @@ function AdminMovies() {
                                     <td>
                                         <div className="admin-movie-genres">
                                             {(movie.genres || []).map((genre) => (
-                                                <span key={genre}>{genre}</span>
+                                                <span key={genre}>
+                                                    {genre}
+                                                </span>
                                             ))}
                                         </div>
                                     </td>
 
-                                    <td>{movie.duration} phút</td>
+                                    <td>
+                                        {movie.duration
+                                            ? `${movie.duration} phút`
+                                            : "Chưa cập nhật"}
+                                    </td>
 
                                     <td>{formatDate(movie.releaseDate)}</td>
 
                                     <td>
-                                        <span className="admin-movie-rating">
-                                            <i className="bi bi-star-fill"></i>
-                                            {Number(movie.rating).toFixed(1)}
-                                        </span>
+                                        {movie.director || "Chưa cập nhật"}
                                     </td>
 
                                     <td>
@@ -670,7 +768,9 @@ function AdminMovies() {
                                                 type="button"
                                                 className="edit"
                                                 title="Chỉnh sửa"
-                                                onClick={() => handleOpenEdit(movie)}
+                                                onClick={() =>
+                                                    handleOpenEdit(movie)
+                                                }
                                             >
                                                 <i className="bi bi-pencil-square"></i>
                                             </button>
@@ -679,7 +779,9 @@ function AdminMovies() {
                                                 type="button"
                                                 className="delete"
                                                 title="Xóa phim"
-                                                onClick={() => handleDelete(movie)}
+                                                onClick={() =>
+                                                    handleDelete(movie)
+                                                }
                                             >
                                                 <i className="bi bi-trash3"></i>
                                             </button>
@@ -761,6 +863,7 @@ function AdminMovies() {
                                         id="movieTitle"
                                         name="title"
                                         type="text"
+                                        maxLength="255"
                                         value={formData.title}
                                         onChange={handleChange}
                                         placeholder="Nhập tên phim..."
@@ -778,14 +881,15 @@ function AdminMovies() {
                                         id="moviePoster"
                                         name="posterUrl"
                                         type="url"
+                                        maxLength="500"
                                         value={formData.posterUrl}
                                         onChange={handleChange}
-                                        placeholder={
-                                            editingMovie
-                                                ? "Để trống nếu muốn giữ poster hiện tại"
-                                                : "Nhập URL hình ảnh poster..."
-                                        }
+                                        placeholder="Nhập URL hình ảnh poster..."
                                     />
+
+                                    <small>
+                                        Khi chỉnh sửa, để trống nếu muốn giữ poster hiện tại.
+                                    </small>
                                 </div>
 
                                 {/* Trailer */}
@@ -798,6 +902,7 @@ function AdminMovies() {
                                         id="movieTrailer"
                                         name="trailerUrl"
                                         type="url"
+                                        maxLength="500"
                                         value={formData.trailerUrl}
                                         onChange={handleChange}
                                         placeholder="Nhập URL video trailer..."
@@ -835,7 +940,7 @@ function AdminMovies() {
                                     </datalist>
 
                                     <small>
-                                        Chọn thể loại gợi ý hoặc nhập thể loại mới.
+                                        Chọn thể loại đang hoạt động từ danh sách gợi ý.
                                         Nếu có nhiều thể loại, phân cách bằng dấu phẩy.
                                     </small>
                                 </div>
@@ -851,27 +956,11 @@ function AdminMovies() {
                                         name="duration"
                                         type="number"
                                         min="1"
+                                        max="1000"
+                                        step="1"
                                         value={formData.duration}
                                         onChange={handleChange}
                                         required
-                                    />
-                                </div>
-
-                                {/* Điểm đánh giá */}
-                                <div className="admin-movie-form-group">
-                                    <label htmlFor="movieRating">
-                                        Điểm đánh giá
-                                    </label>
-
-                                    <input
-                                        id="movieRating"
-                                        name="rating"
-                                        type="number"
-                                        min="0"
-                                        max="10"
-                                        step="0.1"
-                                        value={formData.rating}
-                                        onChange={handleChange}
                                     />
                                 </div>
 
@@ -887,40 +976,56 @@ function AdminMovies() {
                                         value={formData.ageRating}
                                         onChange={handleChange}
                                     >
-                                        {["P", "K", "T13", "T16", "T18"].map(
-                                            (age) => (
-                                                <option key={age} value={age}>
-                                                    {age}
-                                                </option>
-                                            )
-                                        )}
+                                        {AGE_RATING_OPTIONS.map((age) => (
+                                            <option key={age} value={age}>
+                                                {age}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
-                                {/* Quốc gia */}
+                                {/* Ngôn ngữ */}
                                 <div className="admin-movie-form-group">
-                                    <label htmlFor="movieCountry">
-                                        Quốc gia
+                                    <label htmlFor="movieLanguage">
+                                        Ngôn ngữ
                                     </label>
 
                                     <input
-                                        id="movieCountry"
-                                        name="country"
+                                        id="movieLanguage"
+                                        name="language"
                                         type="text"
-                                        list="movieCountryOptions"
-                                        value={formData.country}
+                                        maxLength="50"
+                                        list="movieLanguageOptions"
+                                        value={formData.language}
                                         onChange={handleChange}
-                                        placeholder="Chọn hoặc nhập quốc gia..."
+                                        placeholder="Ví dụ: Tiếng Việt"
                                     />
 
-                                    <datalist id="movieCountryOptions">
-                                        {countries.map((country) => (
+                                    <datalist id="movieLanguageOptions">
+                                        {languages.map((language) => (
                                             <option
-                                                key={country}
-                                                value={country}
+                                                key={language}
+                                                value={language}
                                             />
                                         ))}
                                     </datalist>
+                                </div>
+
+                                {/* Đạo diễn */}
+                                <div className="admin-movie-form-group">
+                                    <label htmlFor="movieDirector">
+                                        Đạo diễn
+                                    </label>
+
+                                    <input
+                                        id="movieDirector"
+                                        name="director"
+                                        type="text"
+                                        maxLength="150"
+                                        value={formData.director}
+                                        onChange={handleChange}
+                                        placeholder="Nhập tên đạo diễn..."
+                                    />
                                 </div>
 
                                 {/* Trạng thái */}
@@ -957,6 +1062,23 @@ function AdminMovies() {
                                         name="releaseDate"
                                         type="date"
                                         value={formData.releaseDate}
+                                        max={formData.endDate || undefined}
+                                        onChange={handleChange}
+                                    />
+                                </div>
+
+                                {/* Ngày kết thúc */}
+                                <div className="admin-movie-form-group">
+                                    <label htmlFor="movieEndDate">
+                                        Ngày kết thúc
+                                    </label>
+
+                                    <input
+                                        id="movieEndDate"
+                                        name="endDate"
+                                        type="date"
+                                        value={formData.endDate}
+                                        min={formData.releaseDate || undefined}
                                         onChange={handleChange}
                                     />
                                 </div>
@@ -975,20 +1097,6 @@ function AdminMovies() {
                                         onChange={handleChange}
                                         placeholder="Nhập nội dung giới thiệu phim..."
                                     />
-                                </div>
-
-                                {/* Phim nổi bật */}
-                                <div className="admin-movie-form-group full">
-                                    <label className="admin-movie-featured">
-                                        <input
-                                            type="checkbox"
-                                            name="isFeatured"
-                                            checked={formData.isFeatured}
-                                            onChange={handleChange}
-                                        />
-
-                                        <span>Đánh dấu phim nổi bật</span>
-                                    </label>
                                 </div>
                             </div>
 
