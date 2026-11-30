@@ -9,7 +9,6 @@ using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Implementations;
 using ViewBookCinemas.API.Services.Interfaces;
 
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -45,6 +44,12 @@ builder.Services.AddScoped<IMovieService, MovieService>();
 
 // Genre services
 builder.Services.AddScoped<IGenreService, GenreService>();
+
+// Actor services
+builder.Services.AddScoped<IActorService, ActorService>();
+
+// Cinema services
+builder.Services.AddScoped<ICinemaService, CinemaService>();
 
 // JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
@@ -90,8 +95,6 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
-
-builder.Services.AddScoped<IActorService, ActorService>();
 
 builder.Services.AddAuthorization();
 

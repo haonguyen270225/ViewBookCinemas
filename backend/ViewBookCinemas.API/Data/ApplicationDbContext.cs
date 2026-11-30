@@ -28,6 +28,10 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<MovieActor> MovieActors { get; set; }
 
+        public DbSet<Cinema> Cinemas { get; set; }
+
+        public DbSet<CinemaRoom> CinemaRooms { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -189,7 +193,6 @@ namespace ViewBookCinemas.API.Data
             });
 
             // Movie - Actor (Many-to-Many)
-            // Thông qua bảng trung gian MovieActors
             modelBuilder.Entity<MovieActor>(entity =>
             {
                 entity.ToTable("MovieActors", "dbo");
@@ -220,6 +223,80 @@ namespace ViewBookCinemas.API.Data
                     .WithMany(actor => actor.MovieActors)
                     .HasForeignKey(movieActor => movieActor.ActorId)
                     .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // Cinema
+            modelBuilder.Entity<Cinema>(entity =>
+            {
+                entity.ToTable("Cinemas", "dbo");
+
+                entity.HasKey(cinema => cinema.CinemaId);
+
+                entity.Property(cinema => cinema.CinemaName)
+                    .HasMaxLength(150)
+                    .IsRequired();
+
+                entity.Property(cinema => cinema.Address)
+                    .HasMaxLength(500)
+                    .IsRequired();
+
+                entity.Property(cinema => cinema.Province)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(cinema => cinema.District)
+                    .HasMaxLength(100);
+
+                entity.Property(cinema => cinema.Ward)
+                    .HasMaxLength(100);
+
+                entity.Property(cinema => cinema.PhoneNumber)
+                    .HasMaxLength(15)
+                    .IsUnicode(false);
+
+                entity.Property(cinema => cinema.Email)
+                    .HasMaxLength(150)
+                    .IsUnicode(false);
+
+                entity.Property(cinema => cinema.Description)
+                    .HasMaxLength(1000);
+
+                entity.Property(cinema => cinema.ImageUrl)
+                    .HasMaxLength(500);
+
+                entity.Property(cinema => cinema.OpeningTime)
+                    .HasColumnType("time");
+
+                entity.Property(cinema => cinema.ClosingTime)
+                    .HasColumnType("time");
+
+                entity.Property(cinema => cinema.Status)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .HasDefaultValue("Active")
+                    .IsRequired();
+
+                entity.Property(cinema => cinema.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(cinema => cinema.UpdatedAt)
+                    .HasColumnType("datetime2");
+            });
+
+            // CinemaRoom - Cinema
+            modelBuilder.Entity<CinemaRoom>(entity =>
+            {
+                entity.ToTable("CinemaRooms", "dbo");
+
+                entity.HasKey(room => room.RoomId);
+
+                entity.Property(room => room.RoomId)
+                    .HasColumnName("RoomId");
+
+                entity.Property(room => room.CinemaId)
+                    .HasColumnName("CinemaId")
+                    .IsRequired();
             });
         }
     }
