@@ -19,6 +19,7 @@ import AdminCustomers from "../pages/customers/AdminCustomers.jsx";
 import AdminPromotions from "../pages/promotions/AdminPromotions.jsx";
 import AdminCategories from "../pages/categories/AdminCategories.jsx";
 import AdminReports from "../pages/reports/AdminReports.jsx";
+import AdminActors from "../pages/actors/AdminActors.jsx";
 
 function AdminRoutes() {
     return (
@@ -28,6 +29,7 @@ function AdminRoutes() {
                 <Route path="dashboard" element={<Dashboard />} />
 
                 <Route path="movies" element={<AdminMovies />} />
+                <Route path="actors" element={<AdminActors />} />
                 <Route path="genres" element={<AdminGenres />} />
                 <Route path="cinemas" element={<AdminCinemas />} />
                 <Route path="rooms" element={<AdminRooms />} />
