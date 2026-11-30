@@ -24,6 +24,10 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<MovieGenre> MovieGenres { get; set; }
 
+        public DbSet<Actor> Actors { get; set; }
+
+        public DbSet<MovieActor> MovieActors { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -122,7 +126,6 @@ namespace ViewBookCinemas.API.Data
             });
 
             // Movie - Genre (Many-to-Many)
-            // Thông qua bảng trung gian MovieGenres
             modelBuilder.Entity<MovieGenre>(entity =>
             {
                 entity.ToTable("MovieGenres", "dbo");
@@ -141,6 +144,81 @@ namespace ViewBookCinemas.API.Data
                 entity.HasOne(movieGenre => movieGenre.Genre)
                     .WithMany(genre => genre.MovieGenres)
                     .HasForeignKey(movieGenre => movieGenre.GenreId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // Actor
+            modelBuilder.Entity<Actor>(entity =>
+            {
+                entity.ToTable("Actors", "dbo");
+
+                entity.HasKey(actor => actor.ActorId);
+
+                entity.Property(actor => actor.FullName)
+                    .HasMaxLength(150)
+                    .IsRequired();
+
+                entity.Property(actor => actor.Biography)
+                    .HasColumnType("nvarchar(max)");
+
+                entity.Property(actor => actor.DateOfBirth)
+                    .HasColumnType("date");
+
+                entity.Property(actor => actor.Gender)
+                    .HasMaxLength(10)
+                    .IsUnicode(false);
+
+                entity.Property(actor => actor.Nationality)
+                    .HasMaxLength(100);
+
+                entity.Property(actor => actor.AvatarUrl)
+                    .HasMaxLength(500);
+
+                entity.Property(actor => actor.Status)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .HasDefaultValue("Active")
+                    .IsRequired();
+
+                entity.Property(actor => actor.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(actor => actor.UpdatedAt)
+                    .HasColumnType("datetime2");
+            });
+
+            // Movie - Actor (Many-to-Many)
+            // Thông qua bảng trung gian MovieActors
+            modelBuilder.Entity<MovieActor>(entity =>
+            {
+                entity.ToTable("MovieActors", "dbo");
+
+                entity.HasKey(movieActor => new
+                {
+                    movieActor.MovieId,
+                    movieActor.ActorId
+                });
+
+                entity.Property(movieActor => movieActor.CharacterName)
+                    .HasMaxLength(150);
+
+                entity.Property(movieActor => movieActor.RoleType)
+                    .HasMaxLength(30)
+                    .IsUnicode(false);
+
+                entity.Property(movieActor => movieActor.DisplayOrder)
+                    .HasDefaultValue(0)
+                    .IsRequired();
+
+                entity.HasOne(movieActor => movieActor.Movie)
+                    .WithMany(movie => movie.MovieActors)
+                    .HasForeignKey(movieActor => movieActor.MovieId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(movieActor => movieActor.Actor)
+                    .WithMany(actor => actor.MovieActors)
+                    .HasForeignKey(movieActor => movieActor.ActorId)
                     .OnDelete(DeleteBehavior.NoAction);
             });
         }

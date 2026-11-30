@@ -47,8 +47,12 @@ namespace ViewBookCinemas.API.Models.Entities
 
         public DateTime? UpdatedAt { get; set; }
 
-        // Navigation property
+        // Movie - Genre
         public ICollection<MovieGenre> MovieGenres { get; set; }
             = new List<MovieGenre>();
+
+        // Movie - Actor
+        public ICollection<MovieActor> MovieActors { get; set; }
+            = new List<MovieActor>();
     }
 }
