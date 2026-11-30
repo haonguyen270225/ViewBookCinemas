@@ -1,125 +1,140 @@
 
-import { cinemas as cinemasData } from "../data/cinemas.js";
+import api from "./api.js";
 
-const STORAGE_KEY = "viewbook-admin-cinemas";
+//========================= Helpers =========================
 
-//=================== Lấy danh sách rạp ========================
+// Chuyển dữ liệu từ Backend sang cấu trúc mà AdminCinemas.jsx đang sử dụng.
+const mapCinemaFromApi = (cinema) => {
+    if (!cinema) return null;
 
+    return {
+        id: cinema.cinemaId,
+        name: cinema.cinemaName,
+        address: cinema.address,
+        province: cinema.province,
+        district: cinema.district ?? "",
+        ward: cinema.ward ?? "",
+        phone: cinema.phoneNumber ?? "",
+        email: cinema.email ?? "",
+        description: cinema.description ?? "",
+        image: cinema.imageUrl ?? "",
+        openingTime: cinema.openingTime?.slice(0, 5) ?? "",
+        closingTime: cinema.closingTime?.slice(0, 5) ?? "",
+        status: cinema.status,
+        createdAt: cinema.createdAt,
+        updatedAt: cinema.updatedAt
+    };
+};
+
+// Chuyển dữ liệu từ giao diện sang cấu trúc DTO của Backend.
+const mapCinemaToApi = (cinema) => ({
+    cinemaName: cinema.name?.trim(),
+    address: cinema.address?.trim(),
+    province: cinema.province?.trim(),
+    district: cinema.district?.trim() || null,
+    ward: cinema.ward?.trim() || null,
+    phoneNumber: cinema.phone?.trim() || null,
+    email: cinema.email?.trim() || null,
+    description: cinema.description?.trim() || null,
+    imageUrl: cinema.image?.trim() || null,
+    openingTime: cinema.openingTime || null,
+    closingTime: cinema.closingTime || null,
+    status: cinema.status
+});
+
+// Lấy thông báo lỗi từ Backend hoặc Axios.
+const getErrorMessage = (error, fallbackMessage) => {
+    const responseData = error.response?.data;
+
+    if (typeof responseData === "string" && responseData.trim()) {
+        return responseData;
+    }
+
+    if (responseData?.message) {
+        return responseData.message;
+    }
+
+    if (responseData?.title) {
+        return responseData.title;
+    }
+
+    return error.message || fallbackMessage;
+};
+
+//========================= Cinema API =========================
+
+// Lấy danh sách rạp chiếu.
 export const getCinemas = async () => {
     try {
-        const savedCinemas = localStorage.getItem(STORAGE_KEY);
+        const response = await api.get("/cinemas");
 
-        // Chưa có dữ liệu lưu: sử dụng dữ liệu demo
-        if (savedCinemas === null) {
-            return [...cinemasData];
-        }
-
-        const parsedCinemas = JSON.parse(savedCinemas);
-
-        if (!Array.isArray(parsedCinemas)) {
-            throw new Error("Dữ liệu rạp chiếu không hợp lệ.");
-        }
-
-        return parsedCinemas;
+        return Array.isArray(response.data)
+            ? response.data.map(mapCinemaFromApi)
+            : [];
     } catch (error) {
-        console.error("Không thể đọc dữ liệu rạp:", error);
-
         throw new Error(
-            "Không thể tải danh sách rạp chiếu. Vui lòng thử lại."
+            getErrorMessage(error, "Không thể tải danh sách rạp chiếu.")
         );
     }
 };
 
-//=================== Lấy rạp theo ID ========================
-
-export const getCinemaById = async (id) => {
-    const cinemas = await getCinemas();
-
-    return (
-        cinemas.find(
-            (cinema) => String(cinema.id) === String(id)
-        ) || null
-    );
-};
-
-//=================== Lưu danh sách rạp ========================
-
-const saveCinemas = (cinemas) => {
+// Lấy thông tin chi tiết rạp theo ID.
+export const getCinemaById = async (cinemaId) => {
     try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(cinemas)
-        );
+        const response = await api.get(`/cinemas/${cinemaId}`);
+
+        return mapCinemaFromApi(response.data);
     } catch (error) {
-        console.error("Không thể lưu dữ liệu rạp:", error);
+        if (error.response?.status === 404) {
+            return null;
+        }
 
         throw new Error(
-            "Không thể lưu dữ liệu rạp trên trình duyệt."
+            getErrorMessage(error, "Không thể tải thông tin rạp chiếu.")
         );
     }
 };
 
-//=================== Thêm rạp ========================
-
+// Tạo rạp chiếu mới.
 export const createCinema = async (cinemaData) => {
-    const cinemas = await getCinemas();
+    try {
+        const payload = mapCinemaToApi(cinemaData);
+        const response = await api.post("/cinemas", payload);
 
-    const newId =
-        Math.max(
-            0,
-            ...cinemas.map((cinema) => Number(cinema.id) || 0)
-        ) + 1;
-
-    const newCinema = {
-        ...cinemaData,
-        id: newId
-    };
-
-    saveCinemas([...cinemas, newCinema]);
-
-    return newCinema;
+        return mapCinemaFromApi(response.data);
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(error, "Không thể tạo rạp chiếu.")
+        );
+    }
 };
 
-//=================== Cập nhật rạp ========================
+// Cập nhật thông tin rạp chiếu.
+export const updateCinema = async (cinemaId, cinemaData) => {
+    try {
+        const payload = mapCinemaToApi(cinemaData);
+        const response = await api.put(
+            `/cinemas/${cinemaId}`,
+            payload
+        );
 
-export const updateCinema = async (id, cinemaData) => {
-    const cinemas = await getCinemas();
-
-    const cinemaExists = cinemas.some(
-        (cinema) => String(cinema.id) === String(id)
-    );
-
-    if (!cinemaExists) {
-        throw new Error("Không tìm thấy rạp cần cập nhật.");
+        return mapCinemaFromApi(response.data);
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(error, "Không thể cập nhật rạp chiếu.")
+        );
     }
-
-    const updatedCinemas = cinemas.map((cinema) =>
-        String(cinema.id) === String(id)
-            ? { ...cinema, ...cinemaData, id: cinema.id }
-            : cinema
-    );
-
-    saveCinemas(updatedCinemas);
-
-    return updatedCinemas.find(
-        (cinema) => String(cinema.id) === String(id)
-    );
 };
 
-//=================== Xóa rạp ========================
+// Xóa rạp chiếu.
+export const deleteCinema = async (cinemaId) => {
+    try {
+        const response = await api.delete(`/cinemas/${cinemaId}`);
 
-export const deleteCinema = async (id) => {
-    const cinemas = await getCinemas();
-
-    const updatedCinemas = cinemas.filter(
-        (cinema) => String(cinema.id) !== String(id)
-    );
-
-    if (updatedCinemas.length === cinemas.length) {
-        throw new Error("Không tìm thấy rạp cần xóa.");
+        return response.data;
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(error, "Không thể xóa rạp chiếu.")
+        );
     }
-
-    saveCinemas(updatedCinemas);
-
-    return true;
 };
