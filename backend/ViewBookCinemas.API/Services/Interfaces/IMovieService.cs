@@ -23,11 +23,21 @@ namespace ViewBookCinemas.API.Services.Interfaces
         // Get coming soon movies
         Task<IEnumerable<Movie>> GetComingSoonMoviesAsync();
 
-        // Create movie
-        Task<Movie> CreateMovieAsync(Movie movie);
+        // Get genre IDs that do not exist or are inactive
+        Task<List<int>> GetInvalidGenreIdsAsync(List<int> genreIds);
 
-        // Update movie
-        Task<Movie?> UpdateMovieAsync(int id, Movie movie);
+        // Create movie with genres
+        Task<Movie> CreateMovieAsync(
+            Movie movie,
+            List<int> genreIds
+        );
+
+        // Update movie and replace its genres
+        Task<Movie?> UpdateMovieAsync(
+            int id,
+            Movie movie,
+            List<int> genreIds
+        );
 
         // Delete movie
         Task<bool> DeleteMovieAsync(int id);

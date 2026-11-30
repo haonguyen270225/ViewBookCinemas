@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 
 namespace ViewBookCinemas.API.Models.DTOs
 {
@@ -35,5 +36,9 @@ namespace ViewBookCinemas.API.Models.DTOs
         [Required]
         [StringLength(30)]
         public string Status { get; set; } = "ComingSoon";
+
+        [Required(ErrorMessage = "Vui lòng chọn ít nhất một thể loại.")]
+        [MinLength(1, ErrorMessage = "Phim phải có ít nhất một thể loại.")]
+        public List<int> GenreIds { get; set; } = new List<int>();
     }
 }

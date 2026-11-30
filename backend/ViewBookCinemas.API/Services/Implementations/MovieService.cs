@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using ViewBookCinemas.API.Data;
 using ViewBookCinemas.API.Models.Entities;
 using ViewBookCinemas.API.Services.Interfaces;
@@ -91,22 +92,62 @@ namespace ViewBookCinemas.API.Services.Implementations
                 .ToListAsync();
         }
 
-        // Create movie
-        public async Task<Movie> CreateMovieAsync(Movie movie)
+        // Check genre IDs
+        // A valid genre must exist and have Status = true.
+        public async Task<List<int>> GetInvalidGenreIdsAsync(
+            List<int> genreIds)
+        {
+            var requestedIds = genreIds
+                .Distinct()
+                .ToList();
+
+            var activeIds = await _context.Genres
+                .AsNoTracking()
+                .Where(genre =>
+                    requestedIds.Contains(genre.GenreId) &&
+                    genre.Status)
+                .Select(genre => genre.GenreId)
+                .ToListAsync();
+
+            return requestedIds
+                .Except(activeIds)
+                .ToList();
+        }
+
+        // Create movie with genres
+        public async Task<Movie> CreateMovieAsync(
+            Movie movie,
+            List<int> genreIds)
         {
             movie.CreatedAt = DateTime.Now;
+
+            movie.MovieGenres = genreIds
+                .Distinct()
+                .Select(genreId => new MovieGenre
+                {
+                    GenreId = genreId
+                })
+                .ToList();
 
             _context.Movies.Add(movie);
 
             await _context.SaveChangesAsync();
 
-            return movie;
+            // Load the newly created movie with its genres.
+            return await GetMovieByIdAsync(movie.MovieId)
+                ?? throw new InvalidOperationException(
+                    "Không thể tải phim vừa tạo."
+                );
         }
 
-        // Update movie
-        public async Task<Movie?> UpdateMovieAsync(int id, Movie movie)
+        // Update movie and replace its genres
+        public async Task<Movie?> UpdateMovieAsync(
+            int id,
+            Movie movie,
+            List<int> genreIds)
         {
             var existingMovie = await _context.Movies
+                .Include(item => item.MovieGenres)
                 .FirstOrDefaultAsync(item => item.MovieId == id);
 
             if (existingMovie == null)
@@ -114,6 +155,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 return null;
             }
 
+            // Update movie information
             existingMovie.Title = movie.Title;
             existingMovie.Description = movie.Description;
             existingMovie.DurationMinutes = movie.DurationMinutes;
@@ -126,6 +168,21 @@ namespace ViewBookCinemas.API.Services.Implementations
             existingMovie.TrailerUrl = movie.TrailerUrl;
             existingMovie.Status = movie.Status;
             existingMovie.UpdatedAt = DateTime.Now;
+
+            // Remove old genre relationships
+            _context.MovieGenres.RemoveRange(
+                existingMovie.MovieGenres
+            );
+
+            // Add new genre relationships
+            existingMovie.MovieGenres = genreIds
+                .Distinct()
+                .Select(genreId => new MovieGenre
+                {
+                    MovieId = id,
+                    GenreId = genreId
+                })
+                .ToList();
 
             await _context.SaveChangesAsync();
 

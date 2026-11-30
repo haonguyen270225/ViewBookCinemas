@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ViewBookCinemas.API.Models.DTOs;
 using ViewBookCinemas.API.Models.Entities;
@@ -65,6 +66,49 @@ namespace ViewBookCinemas.API.Controllers
                 TrailerUrl = request.TrailerUrl,
                 Status = request.Status.Trim()
             };
+        }
+
+        // Validate genre IDs
+        private async Task<IActionResult?> ValidateGenreIdsAsync(
+            List<int>? genreIds)
+        {
+            if (genreIds == null || genreIds.Count == 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Vui lòng chọn ít nhất một thể loại."
+                });
+            }
+
+            if (genreIds.Any(id => id <= 0))
+            {
+                return BadRequest(new
+                {
+                    message = "Danh sách Genre ID chứa ID không hợp lệ."
+                });
+            }
+
+            if (genreIds.Distinct().Count() != genreIds.Count)
+            {
+                return BadRequest(new
+                {
+                    message = "Danh sách thể loại không được chứa ID trùng lặp."
+                });
+            }
+
+            var invalidGenreIds =
+                await _movieService.GetInvalidGenreIdsAsync(genreIds);
+
+            if (invalidGenreIds.Count > 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Một hoặc nhiều thể loại không tồn tại hoặc đã bị vô hiệu hóa.",
+                    invalidGenreIds
+                });
+            }
+
+            return null;
         }
 
         // GET: api/movies
@@ -170,9 +214,21 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
+            var genreValidation = await ValidateGenreIdsAsync(
+                request.GenreIds
+            );
+
+            if (genreValidation != null)
+            {
+                return genreValidation;
+            }
+
             var movie = MapToEntity(request);
 
-            var createdMovie = await _movieService.CreateMovieAsync(movie);
+            var createdMovie = await _movieService.CreateMovieAsync(
+                movie,
+                request.GenreIds
+            );
 
             return CreatedAtAction(
                 nameof(GetMovieById),
@@ -206,11 +262,31 @@ namespace ViewBookCinemas.API.Controllers
                 });
             }
 
+            var existingMovie = await _movieService.GetMovieByIdAsync(id);
+
+            if (existingMovie == null)
+            {
+                return NotFound(new
+                {
+                    message = "Không tìm thấy phim cần cập nhật."
+                });
+            }
+
+            var genreValidation = await ValidateGenreIdsAsync(
+                request.GenreIds
+            );
+
+            if (genreValidation != null)
+            {
+                return genreValidation;
+            }
+
             var movie = MapToEntity(request);
 
             var updatedMovie = await _movieService.UpdateMovieAsync(
                 id,
-                movie
+                movie,
+                request.GenreIds
             );
 
             if (updatedMovie == null)
