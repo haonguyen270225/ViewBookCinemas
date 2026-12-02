@@ -32,6 +32,10 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<CinemaRoom> CinemaRooms { get; set; }
 
+        public DbSet<Seat> Seats { get; set; }
+
+        public DbSet<SeatType> SeatTypes { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -284,7 +288,6 @@ namespace ViewBookCinemas.API.Data
                     .HasColumnType("datetime2");
             });
 
-
             // CinemaRoom - Cinema
             modelBuilder.Entity<CinemaRoom>(entity =>
             {
@@ -325,6 +328,83 @@ namespace ViewBookCinemas.API.Data
                     .HasColumnType("datetime2");
             });
 
+            // SeatType
+            modelBuilder.Entity<SeatType>(entity =>
+            {
+                entity.ToTable("SeatTypes", "dbo");
+
+                entity.HasKey(seatType => seatType.SeatTypeId);
+
+                entity.Property(seatType => seatType.SeatTypeName)
+                    .HasMaxLength(50)
+                    .IsRequired();
+
+                entity.HasIndex(seatType => seatType.SeatTypeName)
+                    .IsUnique();
+
+                entity.Property(seatType => seatType.Description)
+                    .HasMaxLength(500);
+
+                entity.Property(seatType => seatType.AdditionalPrice)
+                    .HasColumnType("decimal(10,2)")
+                    .IsRequired();
+
+                entity.Property(seatType => seatType.Status)
+                    .HasDefaultValue(true)
+                    .IsRequired();
+
+                entity.Property(seatType => seatType.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(seatType => seatType.UpdatedAt)
+                    .HasColumnType("datetime2");
+            });
+
+            // Seat
+            modelBuilder.Entity<Seat>(entity =>
+            {
+                entity.ToTable("Seats", "dbo");
+
+                entity.HasKey(seat => seat.SeatId);
+
+                entity.Property(seat => seat.RoomId)
+                    .IsRequired();
+
+                entity.Property(seat => seat.SeatTypeId)
+                    .IsRequired();
+
+                entity.Property(seat => seat.SeatRow)
+                    .HasMaxLength(5)
+                    .IsUnicode(false)
+                    .IsRequired();
+
+                entity.Property(seat => seat.SeatNumber)
+                    .IsRequired();
+
+                entity.Property(seat => seat.Status)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .HasDefaultValue("Active")
+                    .IsRequired();
+
+                entity.Property(seat => seat.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(seat => seat.UpdatedAt)
+                    .HasColumnType("datetime2");
+
+                entity.HasOne<CinemaRoom>()
+                    .WithMany()
+                    .HasForeignKey(seat => seat.RoomId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne<SeatType>()
+                    .WithMany()
+                    .HasForeignKey(seat => seat.SeatTypeId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
         }
     }
 }

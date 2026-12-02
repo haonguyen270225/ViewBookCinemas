@@ -94,7 +94,6 @@ namespace ViewBookCinemas.API.Services.Implementations
         }
 
         // Check whether room has seats or showtimes
-
         public async Task<bool> IsRoomInUseAsync(int roomId)
         {
             var seatCount = await _context.Database
@@ -117,29 +116,92 @@ namespace ViewBookCinemas.API.Services.Implementations
             return showtimeCount > 0;
         }
 
-
-        // Create room
+        // Create room and generate seats
         public async Task<RoomResponseDto> CreateRoomAsync(
             RoomRequestDto request
         )
         {
             await ValidateRoomRequestAsync(request);
 
-            var room = new CinemaRoom
+            // Get seat type IDs from database.
+            var seatTypes = await _context.SeatTypes
+                .AsNoTracking()
+                .Where(seatType =>
+                    seatType.Status &&
+                    (
+                        seatType.SeatTypeName == "Ghế thường" ||
+                        seatType.SeatTypeName == "Ghế VIP" ||
+                        seatType.SeatTypeName == "Ghế đôi"
+                    )
+                )
+                .ToListAsync();
+
+            var seatTypeIds = seatTypes.ToDictionary(
+                seatType => seatType.SeatTypeName,
+                seatType => seatType.SeatTypeId
+            );
+
+            // Ensure all required seat types exist and are active.
+            var requiredSeatTypes = new[]
             {
-                CinemaId = request.CinemaId,
-                RoomName = request.RoomName.Trim(),
-                RoomType = NormalizeRoomType(request.RoomType),
-                Capacity = request.Capacity,
-                Status = request.Status.Trim(),
-                CreatedAt = DateTime.Now
+                "Ghế thường",
+                "Ghế VIP",
+                "Ghế đôi"
             };
 
-            _context.CinemaRooms.Add(room);
+            var missingSeatTypes = requiredSeatTypes
+                .Where(name => !seatTypeIds.ContainsKey(name))
+                .ToList();
 
-            await _context.SaveChangesAsync();
+            if (missingSeatTypes.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "Không tìm thấy hoặc loại ghế đang ngừng hoạt động: " +
+                    string.Join(", ", missingSeatTypes)
+                );
+            }
 
-            return MapToResponse(room);
+            // Use one transaction for room and seat creation.
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                var room = new CinemaRoom
+                {
+                    CinemaId = request.CinemaId,
+                    RoomName = request.RoomName.Trim(),
+                    RoomType = NormalizeRoomType(request.RoomType),
+                    Capacity = request.Capacity,
+                    Status = request.Status.Trim(),
+                    CreatedAt = DateTime.Now
+                };
+
+                _context.CinemaRooms.Add(room);
+
+                // Save room first to obtain generated RoomId.
+                await _context.SaveChangesAsync();
+
+                // Generate seats based on room type.
+                var seats = GenerateSeats(
+                    room.RoomId,
+                    room.RoomType!,
+                    seatTypeIds
+                );
+
+                _context.Seats.AddRange(seats);
+
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
+                return MapToResponse(room);
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
 
         // Update room
@@ -163,15 +225,14 @@ namespace ViewBookCinemas.API.Services.Implementations
                 excludeRoomId: roomId
             );
 
-            // Do not change the room's capacity when it already
-            // has seats whose records depend on the existing capacity.
+            // Do not change capacity when the room already has seats.
             if (room.Capacity != request.Capacity)
             {
                 var seatCount = await _context.Database
-    .SqlQuery<int>(
-        $"SELECT COUNT(*) AS [Value] FROM dbo.Seats WHERE RoomId = {roomId}"
-    )
-    .SingleAsync();
+                    .SqlQuery<int>(
+                        $"SELECT COUNT(*) AS [Value] FROM dbo.Seats WHERE RoomId = {roomId}"
+                    )
+                    .SingleAsync();
 
                 if (seatCount > 0)
                 {
@@ -220,10 +281,66 @@ namespace ViewBookCinemas.API.Services.Implementations
             }
             catch (DbUpdateException)
             {
-                // The database foreign keys provide a final safeguard
-                // if related data is added between the check and deletion.
+                // Database foreign keys provide a final safeguard.
                 return false;
             }
+        }
+
+        // Generate seats based on room type
+        private static List<Seat> GenerateSeats(
+            int roomId,
+            string roomType,
+            Dictionary<string, int> seatTypeIds
+        )
+        {
+            var seats = new List<Seat>();
+
+            var rowCount = roomType == "VIP" ? 8 : 10;
+
+            var seatsPerRow = roomType == "IMAX" ? 15 : 10;
+
+            for (var rowIndex = 0; rowIndex < rowCount; rowIndex++)
+            {
+                var seatRow = ((char)('A' + rowIndex)).ToString();
+
+                string seatTypeName;
+
+                if (roomType == "VIP")
+                {
+                    seatTypeName = "Ghế VIP";
+                }
+                else if (rowIndex <= 5)
+                {
+                    seatTypeName = "Ghế thường";
+                }
+                else if (rowIndex <= 7)
+                {
+                    seatTypeName = "Ghế VIP";
+                }
+                else
+                {
+                    seatTypeName = "Ghế đôi";
+                }
+
+                var seatTypeId = seatTypeIds[seatTypeName];
+
+                for (var seatNumber = 1;
+                     seatNumber <= seatsPerRow;
+                     seatNumber++)
+                {
+                    seats.Add(new Seat
+                    {
+                        RoomId = roomId,
+                        SeatTypeId = seatTypeId,
+                        SeatRow = seatRow,
+                        SeatNumber = seatNumber,
+                        Status = "Active",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+
+            return seats;
         }
 
         // Validate room request
