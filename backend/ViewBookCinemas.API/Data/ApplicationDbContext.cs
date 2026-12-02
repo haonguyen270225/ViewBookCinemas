@@ -36,6 +36,10 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<SeatType> SeatTypes { get; set; }
 
+        public DbSet<MovieVersion> MovieVersions { get; set; }
+
+        public DbSet<Showtime> Showtimes { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -403,6 +407,98 @@ namespace ViewBookCinemas.API.Data
                 entity.HasOne<SeatType>()
                     .WithMany()
                     .HasForeignKey(seat => seat.SeatTypeId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // MovieVersion
+            modelBuilder.Entity<MovieVersion>(entity =>
+            {
+                entity.ToTable("MovieVersions", "dbo");
+
+                entity.HasKey(movieVersion => movieVersion.MovieVersionId);
+
+                entity.Property(movieVersion => movieVersion.MovieId)
+                    .IsRequired();
+
+                entity.Property(movieVersion => movieVersion.VersionName)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(movieVersion => movieVersion.AudioLanguage)
+                    .HasMaxLength(50)
+                    .IsRequired();
+
+                entity.Property(movieVersion => movieVersion.SubtitleLanguage)
+                    .HasMaxLength(50);
+
+                entity.Property(movieVersion => movieVersion.VersionType)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .IsRequired();
+
+                entity.Property(movieVersion => movieVersion.Status)
+                    .HasDefaultValue(true)
+                    .IsRequired();
+
+                entity.Property(movieVersion => movieVersion.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(movieVersion => movieVersion.UpdatedAt)
+                    .HasColumnType("datetime2");
+
+                entity.HasOne<Movie>()
+                    .WithMany()
+                    .HasForeignKey(movieVersion => movieVersion.MovieId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // Showtime
+            modelBuilder.Entity<Showtime>(entity =>
+            {
+                entity.ToTable("Showtimes", "dbo");
+
+                entity.HasKey(showtime => showtime.ShowtimeId);
+
+                entity.Property(showtime => showtime.MovieVersionId)
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.RoomId)
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.StartTime)
+                    .HasColumnType("datetime2")
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.EndTime)
+                    .HasColumnType("datetime2")
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.BasePrice)
+                    .HasColumnType("decimal(10,2)")
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.Status)
+                    .HasMaxLength(20)
+                    .IsUnicode(false)
+                    .HasDefaultValue("Scheduled")
+                    .IsRequired();
+
+                entity.Property(showtime => showtime.CreatedAt)
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSDATETIME()");
+
+                entity.Property(showtime => showtime.UpdatedAt)
+                    .HasColumnType("datetime2");
+
+                entity.HasOne<MovieVersion>()
+                    .WithMany()
+                    .HasForeignKey(showtime => showtime.MovieVersionId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne<CinemaRoom>()
+                    .WithMany()
+                    .HasForeignKey(showtime => showtime.RoomId)
                     .OnDelete(DeleteBehavior.NoAction);
             });
         }
