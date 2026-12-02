@@ -1,126 +1,118 @@
 
-import { showtimes as showtimesData } from "../data/showtimes.js";
+import api from "./api.js";
 
-import { getMovies } from "./movieService.js";
-import { getCinemas } from "./cinemaService.js";
-import { getRooms } from "./roomService.js";
+//=================== Chuẩn hóa lỗi API ========================
 
-const STORAGE_KEY = "viewbook-admin-showtimes";
+const getErrorMessage = (error, defaultMessage) => {
+    const status = error.response?.status;
+    const responseData = error.response?.data;
 
-const SHOWTIME_STATUS_OPTIONS = [
-    "Scheduled",
-    "Cancelled",
-    "Completed"
-];
-
-//=================== Lưu danh sách suất chiếu ========================
-
-const saveShowtimes = (showtimes) => {
-    try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(showtimes)
-        );
-    } catch (error) {
-        console.error("Không thể lưu dữ liệu suất chiếu:", error);
-
-        throw new Error(
-            "Không thể lưu dữ liệu suất chiếu trên trình duyệt."
-        );
+    if (status === 401) {
+        return "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.";
     }
+
+    if (status === 403) {
+        return "Bạn không có quyền thực hiện thao tác này.";
+    }
+
+    if (responseData?.message) {
+        return responseData.message;
+    }
+
+    if (responseData?.errors) {
+        return Object.values(responseData.errors)
+            .flat()
+            .join("\n");
+    }
+
+    return error.message || defaultMessage;
 };
 
-//=================== Chuẩn hóa dữ liệu suất chiếu cũ ========================
+//=================== Chuẩn hóa dữ liệu API ========================
 
-// Chuyển roomName cũ thành roomId.
-// Nếu đã có roomId hợp lệ thì giữ nguyên.
-const migrateShowtimes = (showtimes, rooms) => {
-    let hasChanges = false;
+const mapShowtimeFromApi = (item) => ({
+    id: item.showtimeId,
+    showtimeId: item.showtimeId,
 
-    const migratedShowtimes = showtimes.map((showtime) => {
-        // Dữ liệu đã có roomId hợp lệ.
-        if (showtime.roomId !== undefined && showtime.roomId !== null) {
-            return showtime;
-        }
+    movieVersionId: item.movieVersionId,
+    movieId: item.movieId,
+    movieTitle: item.movieTitle || "",
 
-        // Tìm phòng từ dữ liệu cũ sử dụng roomName.
-        const matchedRoom = rooms.find(
-            (room) =>
-                String(room.cinemaId) === String(showtime.cinemaId) &&
-                room.roomName === showtime.roomName
-        );
+    movieVersion: item.versionName || "",
+    versionName: item.versionName || "",
+    audioLanguage: item.audioLanguage || "",
+    subtitleLanguage: item.subtitleLanguage || null,
+    versionType: item.versionType || "",
 
-        hasChanges = true;
+    cinemaId: item.cinemaId,
+    cinemaName: item.cinemaName || "",
 
-        const {
-            roomName,
-            ...showtimeData
-        } = showtime;
+    roomId: item.roomId,
+    roomName: item.roomName || "",
+    roomType: item.roomType || "",
 
-        return {
-            ...showtimeData,
-            roomId: matchedRoom?.roomId ?? null
-        };
-    });
+    startTime: item.startTime,
+    endTime: item.endTime,
 
-    if (hasChanges) {
-        saveShowtimes(migratedShowtimes);
+    basePrice: Number(item.basePrice),
+
+    status: item.status || "Scheduled",
+
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt
+});
+
+//=================== Chuẩn hóa dữ liệu gửi Backend ========================
+
+const mapShowtimeToApi = (data) => {
+    const movieVersionId = Number(data.movieVersionId);
+    const roomId = Number(data.roomId);
+    const basePrice = Number(data.basePrice);
+
+    if (!Number.isInteger(movieVersionId) || movieVersionId <= 0) {
+        throw new Error("Vui lòng chọn phiên bản phim hợp lệ.");
     }
 
-    return migratedShowtimes;
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+        throw new Error("Vui lòng chọn phòng chiếu hợp lệ.");
+    }
+
+    if (!data.startTime || !data.endTime) {
+        throw new Error("Vui lòng nhập đầy đủ thời gian chiếu.");
+    }
+
+    if (new Date(data.endTime) <= new Date(data.startTime)) {
+        throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu.");
+    }
+
+    if (!Number.isFinite(basePrice) || basePrice <= 0) {
+        throw new Error("Giá vé phải lớn hơn 0.");
+    }
+
+    return {
+        movieVersionId,
+        roomId,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        basePrice,
+        status: data.status || "Scheduled"
+    };
 };
 
 //=================== Lấy danh sách suất chiếu ========================
 
-export const getShowtimes = async () => {
+export const getShowtimes = async (filters = {}) => {
     try {
-        const rooms = await getRooms();
+        const response = await api.get("/showtimes", {
+            params: filters
+        });
 
-        const savedShowtimes = localStorage.getItem(STORAGE_KEY);
-
-        // Chưa có dữ liệu: khởi tạo từ dữ liệu mẫu.
-        if (savedShowtimes === null) {
-            const initialShowtimes = showtimesData.map((showtime) => {
-                // Dữ liệu mẫu mới đã có roomId.
-                if (showtime.roomId !== undefined && showtime.roomId !== null) {
-                    return { ...showtime };
-                }
-
-                // Hỗ trợ dữ liệu mẫu cũ còn roomName.
-                const matchedRoom = rooms.find(
-                    (room) =>
-                        String(room.cinemaId) === String(showtime.cinemaId) &&
-                        room.roomName === showtime.roomName
-                );
-
-                const {
-                    roomName,
-                    ...showtimeData
-                } = showtime;
-
-                return {
-                    ...showtimeData,
-                    roomId: matchedRoom?.roomId ?? null
-                };
-            });
-
-            saveShowtimes(initialShowtimes);
-
-            return initialShowtimes;
-        }
-
-        const parsedShowtimes = JSON.parse(savedShowtimes);
-
-        if (!Array.isArray(parsedShowtimes)) {
-            throw new Error("Dữ liệu suất chiếu không hợp lệ.");
-        }
-
-        return migrateShowtimes(parsedShowtimes, rooms);
+        return (response.data || []).map(mapShowtimeFromApi);
     } catch (error) {
-        console.error("Không thể tải dữ liệu suất chiếu:", error);
+        console.error("Không thể tải danh sách suất chiếu:", error);
 
         throw new Error(
-            error.message || "Không thể tải danh sách suất chiếu."
+            getErrorMessage(error, "Không thể tải danh sách suất chiếu.")
         );
     }
 };
@@ -128,238 +120,86 @@ export const getShowtimes = async () => {
 //=================== Lấy suất chiếu theo ID ========================
 
 export const getShowtimeById = async (id) => {
-    const showtimes = await getShowtimes();
+    try {
+        const response = await api.get(`/showtimes/${id}`);
 
-    return (
-        showtimes.find(
-            (showtime) => String(showtime.id) === String(id)
-        ) || null
-    );
+        return mapShowtimeFromApi(response.data);
+    } catch (error) {
+        if (error.response?.status === 404) {
+            return null;
+        }
+
+        console.error("Không thể tải thông tin suất chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(error, "Không thể tải thông tin suất chiếu.")
+        );
+    }
 };
 
 //=================== Lấy suất chiếu theo rạp ========================
 
 export const getShowtimesByCinemaId = async (cinemaId) => {
-    const showtimes = await getShowtimes();
-
-    return showtimes.filter(
-        (showtime) =>
-            String(showtime.cinemaId) === String(cinemaId)
-    );
+    return getShowtimes({ cinemaId });
 };
 
 //=================== Lấy suất chiếu theo phim ========================
 
 export const getShowtimesByMovieId = async (movieId) => {
-    const showtimes = await getShowtimes();
-
-    return showtimes.filter(
-        (showtime) =>
-            String(showtime.movieId) === String(movieId)
-    );
-};
-
-//=================== Kiểm tra dữ liệu suất chiếu ========================
-
-const validateShowtime = async (showtimeData, currentId = null) => {
-    const {
-        movieId,
-        cinemaId,
-        roomId,
-        movieVersion,
-        startTime,
-        endTime,
-        basePrice,
-        status
-    } = showtimeData;
-
-    if (
-        !Number.isInteger(Number(movieId)) ||
-        Number(movieId) <= 0 ||
-        !Number.isInteger(Number(cinemaId)) ||
-        Number(cinemaId) <= 0 ||
-        !Number.isInteger(Number(roomId)) ||
-        Number(roomId) <= 0
-    ) {
-        throw new Error("Phim, rạp và phòng chiếu không hợp lệ.");
-    }
-
-    if (!movieVersion?.trim()) {
-        throw new Error("Vui lòng chọn phiên bản phim.");
-    }
-
-    const start = new Date(startTime);
-    const end = new Date(endTime);
-
-    if (
-        !startTime ||
-        !endTime ||
-        Number.isNaN(start.getTime()) ||
-        Number.isNaN(end.getTime()) ||
-        end <= start
-    ) {
-        throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu.");
-    }
-
-    if (
-        !Number.isFinite(Number(basePrice)) ||
-        Number(basePrice) <= 0
-    ) {
-        throw new Error("Giá vé phải lớn hơn 0.");
-    }
-
-    if (!SHOWTIME_STATUS_OPTIONS.includes(status)) {
-        throw new Error("Trạng thái suất chiếu không hợp lệ.");
-    }
-
-    const [movies, cinemas, rooms, showtimes] = await Promise.all([
-        getMovies(),
-        getCinemas(),
-        getRooms(),
-        getShowtimes()
-    ]);
-
-    const selectedMovie = movies.find(
-        (movie) => String(movie.id) === String(movieId)
-    );
-
-    if (!selectedMovie) {
-        throw new Error("Không tìm thấy phim được chọn.");
-    }
-
-    const selectedCinema = cinemas.find(
-        (cinema) => String(cinema.id) === String(cinemaId)
-    );
-
-    if (!selectedCinema || selectedCinema.status !== "Active") {
-        throw new Error("Rạp chiếu không tồn tại hoặc đang ngừng hoạt động.");
-    }
-
-    const selectedRoom = rooms.find(
-        (room) => String(room.roomId) === String(roomId)
-    );
-
-    if (!selectedRoom) {
-        throw new Error("Không tìm thấy phòng chiếu được chọn.");
-    }
-
-    if (String(selectedRoom.cinemaId) !== String(cinemaId)) {
-        throw new Error("Phòng chiếu không thuộc rạp đã chọn.");
-    }
-
-    if (selectedRoom.status !== "Active") {
-        throw new Error("Phòng chiếu hiện không hoạt động.");
-    }
-
-    // Kiểm tra trùng lịch trong cùng một phòng.
-    // Chỉ các suất Scheduled mới được tính là lịch đang sử dụng phòng.
-    if (status === "Scheduled") {
-        const hasConflict = showtimes.some((item) => {
-            if (
-                String(item.id) === String(currentId) ||
-                String(item.roomId) !== String(roomId) ||
-                item.status !== "Scheduled"
-            ) {
-                return false;
-            }
-
-            const existingStart = new Date(item.startTime);
-            const existingEnd = new Date(item.endTime);
-
-            return start < existingEnd && end > existingStart;
-        });
-
-        if (hasConflict) {
-            throw new Error(
-                "Phòng chiếu đã có suất chiếu trùng thời gian."
-            );
-        }
-    }
+    return getShowtimes({ movieId });
 };
 
 //=================== Thêm suất chiếu ========================
 
 export const createShowtime = async (showtimeData) => {
-    const showtimes = await getShowtimes();
+    try {
+        const payload = mapShowtimeToApi(showtimeData);
 
-    await validateShowtime(showtimeData);
+        const response = await api.post("/showtimes", payload);
 
-    const newId =
-        Math.max(
-            0,
-            ...showtimes.map(
-                (item) => Number(item.id) || 0
-            )
-        ) + 1;
+        return mapShowtimeFromApi(response.data);
+    } catch (error) {
+        console.error("Không thể thêm suất chiếu:", error);
 
-    const newShowtime = {
-        ...showtimeData,
-        id: newId,
-        movieId: Number(showtimeData.movieId),
-        cinemaId: Number(showtimeData.cinemaId),
-        roomId: Number(showtimeData.roomId),
-        basePrice: Number(showtimeData.basePrice)
-    };
-
-    saveShowtimes([...showtimes, newShowtime]);
-
-    return newShowtime;
+        throw new Error(
+            getErrorMessage(error, "Không thể thêm suất chiếu.")
+        );
+    }
 };
 
 //=================== Cập nhật suất chiếu ========================
 
 export const updateShowtime = async (id, showtimeData) => {
-    const showtimes = await getShowtimes();
+    try {
+        const payload = mapShowtimeToApi(showtimeData);
 
-    const existingShowtime = showtimes.find(
-        (item) => String(item.id) === String(id)
-    );
+        const response = await api.put(
+            `/showtimes/${id}`,
+            payload
+        );
 
-    if (!existingShowtime) {
-        throw new Error("Không tìm thấy suất chiếu cần cập nhật.");
+        return mapShowtimeFromApi(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật suất chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(error, "Không thể cập nhật suất chiếu.")
+        );
     }
-
-    const updatedData = {
-        ...existingShowtime,
-        ...showtimeData
-    };
-
-    await validateShowtime(updatedData, id);
-
-    const updatedShowtimes = showtimes.map((item) =>
-        String(item.id) === String(id)
-            ? {
-                ...updatedData,
-                id: item.id,
-                movieId: Number(updatedData.movieId),
-                cinemaId: Number(updatedData.cinemaId),
-                roomId: Number(updatedData.roomId),
-                basePrice: Number(updatedData.basePrice)
-            }
-            : item
-    );
-
-    saveShowtimes(updatedShowtimes);
-
-    return updatedShowtimes.find(
-        (item) => String(item.id) === String(id)
-    );
 };
 
 //=================== Xóa suất chiếu ========================
 
 export const deleteShowtime = async (id) => {
-    const showtimes = await getShowtimes();
+    try {
+        await api.delete(`/showtimes/${id}`);
 
-    const updatedShowtimes = showtimes.filter(
-        (item) => String(item.id) !== String(id)
-    );
+        return true;
+    } catch (error) {
+        console.error("Không thể xóa suất chiếu:", error);
 
-    if (updatedShowtimes.length === showtimes.length) {
-        throw new Error("Không tìm thấy suất chiếu cần xóa.");
+        throw new Error(
+            getErrorMessage(error, "Không thể xóa suất chiếu.")
+        );
     }
-
-    saveShowtimes(updatedShowtimes);
-
-    return true;
 };

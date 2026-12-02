@@ -11,6 +11,7 @@ import {
 import { getMovies } from "../../../services/movieService.js";
 import { getCinemas } from "../../../services/cinemaService.js";
 import { getRooms } from "../../../services/roomService.js";
+import { getMovieVersions } from "../../../services/movieVersionService.js";
 
 import "./AdminShowtimes.css";
 
@@ -20,20 +21,11 @@ const STATUS_OPTIONS = [
     { value: "Cancelled", label: "Đã hủy" }
 ];
 
-const MOVIE_VERSION_OPTIONS = [
-    "2D - Phụ đề Việt",
-    "2D - Lồng tiếng Việt",
-    "3D - Phụ đề Việt",
-    "3D - Lồng tiếng Việt",
-    "IMAX - Phụ đề Việt",
-    "IMAX - Lồng tiếng Việt"
-];
-
 const EMPTY_FORM = {
     movieId: "",
     cinemaId: "",
     roomId: "",
-    movieVersion: "2D - Phụ đề Việt",
+    movieVersionId: "",
     startTime: "",
     endTime: "",
     basePrice: 75000,
@@ -42,7 +34,6 @@ const EMPTY_FORM = {
 
 //=================== Hàm hỗ trợ ========================
 
-// Chuyển Date thành định dạng datetime-local.
 const getLocalDateTime = (date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -53,7 +44,6 @@ const getLocalDateTime = (date) => {
     return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
-// Tạo thời gian bắt đầu mặc định sau 1 giờ.
 const getDefaultStartTime = () => {
     const date = new Date();
 
@@ -62,9 +52,12 @@ const getDefaultStartTime = () => {
     return getLocalDateTime(date);
 };
 
-// Tính thời gian kết thúc dựa trên thời lượng phim.
 const calculateEndTime = (startTime, duration) => {
-    if (!startTime || !Number.isFinite(Number(duration)) || Number(duration) <= 0) {
+    if (
+        !startTime ||
+        !Number.isFinite(Number(duration)) ||
+        Number(duration) <= 0
+    ) {
         return "";
     }
 
@@ -81,8 +74,6 @@ const calculateEndTime = (startTime, duration) => {
     return getLocalDateTime(end);
 };
 
-// Lấy thời lượng phim.
-// Dữ liệu mẫu cần có thuộc tính duration tính bằng phút.
 const getMovieDuration = (movie) => {
     if (!movie) return 0;
 
@@ -93,12 +84,10 @@ const getMovieDuration = (movie) => {
         : 0;
 };
 
-// Lấy thời điểm hiện tại theo định dạng datetime-local.
 const getCurrentDateTime = () => {
     return getLocalDateTime(new Date());
 };
 
-// Chuyển datetime-local thành timestamp.
 const getTimeValue = (value) => {
     if (!value) return NaN;
 
@@ -142,6 +131,7 @@ function AdminShowtimes() {
     const [movies, setMovies] = useState([]);
     const [cinemas, setCinemas] = useState([]);
     const [rooms, setRooms] = useState([]);
+    const [movieVersions, setMovieVersions] = useState([]);
 
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
@@ -167,18 +157,21 @@ function AdminShowtimes() {
                 showtimesData,
                 moviesData,
                 cinemasData,
-                roomsData
+                roomsData,
+                movieVersionsData
             ] = await Promise.all([
                 getShowtimes(),
                 getMovies(),
                 getCinemas(),
-                getRooms()
+                getRooms(),
+                getMovieVersions()
             ]);
 
             setShowtimes(showtimesData);
             setMovies(moviesData);
             setCinemas(cinemasData);
             setRooms(roomsData);
+            setMovieVersions(movieVersionsData);
         } catch (error) {
             console.error("Không thể tải dữ liệu lịch chiếu:", error);
 
@@ -210,6 +203,16 @@ function AdminShowtimes() {
 
     const movieDuration = getMovieDuration(selectedMovie);
 
+    // Chỉ lấy phiên bản đang hoạt động của phim được chọn.
+    const availableMovieVersions = useMemo(() => {
+        return movieVersions.filter(
+            (version) =>
+                String(version.movieId) === String(formData.movieId) &&
+                version.status === true
+        );
+    }, [movieVersions, formData.movieId]);
+
+    // Chỉ lấy phòng thuộc rạp đang chọn.
     const availableRooms = useMemo(() => {
         return rooms.filter(
             (room) =>
@@ -311,6 +314,13 @@ function AdminShowtimes() {
         const firstMovie = movies[0];
         const startTime = getDefaultStartTime();
 
+        // Chọn phiên bản hoạt động đầu tiên của phim mặc định.
+        const firstVersion = movieVersions.find(
+            (version) =>
+                String(version.movieId) === String(firstMovie?.id) &&
+                version.status === true
+        );
+
         setEditingShowtime(null);
 
         setFormData({
@@ -318,6 +328,9 @@ function AdminShowtimes() {
             movieId: firstMovie ? String(firstMovie.id) : "",
             cinemaId: firstCinema ? String(firstCinema.id) : "",
             roomId: firstRoom ? String(firstRoom.roomId) : "",
+            movieVersionId: firstVersion
+                ? String(firstVersion.movieVersionId)
+                : "",
             startTime,
             endTime: calculateEndTime(
                 startTime,
@@ -337,7 +350,7 @@ function AdminShowtimes() {
             movieId: String(showtime.movieId),
             cinemaId: String(showtime.cinemaId),
             roomId: String(showtime.roomId),
-            movieVersion: showtime.movieVersion,
+            movieVersionId: String(showtime.movieVersionId),
             startTime: showtime.startTime?.slice(0, 16) || "",
             endTime: showtime.endTime?.slice(0, 16) || "",
             basePrice: showtime.basePrice,
@@ -378,15 +391,25 @@ function AdminShowtimes() {
                 };
             }
 
-            // Khi đổi phim, tự tính lại thời gian kết thúc.
+            // Khi đổi phim, chọn phiên bản đang hoạt động đầu tiên.
+            // Đồng thời tính lại thời gian kết thúc.
             if (name === "movieId") {
                 const movie = movies.find(
                     (item) => String(item.id) === String(value)
                 );
 
+                const firstVersion = movieVersions.find(
+                    (version) =>
+                        String(version.movieId) === String(value) &&
+                        version.status === true
+                );
+
                 return {
                     ...current,
                     movieId: value,
+                    movieVersionId: firstVersion
+                        ? String(firstVersion.movieVersionId)
+                        : "",
                     endTime: calculateEndTime(
                         current.startTime,
                         getMovieDuration(movie)
@@ -422,6 +445,7 @@ function AdminShowtimes() {
             !formData.movieId ||
             !formData.cinemaId ||
             !formData.roomId ||
+            !formData.movieVersionId ||
             !formData.startTime ||
             !formData.endTime
         ) {
@@ -463,18 +487,19 @@ function AdminShowtimes() {
             return;
         }
 
+        // Backend chỉ nhận MovieVersionId và RoomId.
+        // MovieId, CinemaId được xác định từ các khóa liên kết trong database.
         const showtimeData = {
-            ...formData,
-            movieId: Number(formData.movieId),
-            cinemaId: Number(formData.cinemaId),
+            movieVersionId: Number(formData.movieVersionId),
             roomId: Number(formData.roomId),
-            basePrice: price,
             startTime: formData.startTime.length === 16
                 ? `${formData.startTime}:00`
                 : formData.startTime,
             endTime: formData.endTime.length === 16
                 ? `${formData.endTime}:00`
-                : formData.endTime
+                : formData.endTime,
+            basePrice: price,
+            status: formData.status
         };
 
         setIsSaving(true);
@@ -931,17 +956,34 @@ function AdminShowtimes() {
                                     <label htmlFor="showtimeVersion">Phiên bản phim</label>
                                     <select
                                         id="showtimeVersion"
-                                        name="movieVersion"
-                                        value={formData.movieVersion}
+                                        name="movieVersionId"
+                                        value={formData.movieVersionId}
                                         onChange={handleChange}
                                         required
+                                        disabled={!formData.movieId || availableMovieVersions.length === 0}
                                     >
-                                        {MOVIE_VERSION_OPTIONS.map((version) => (
-                                            <option key={version} value={version}>
-                                                {version}
+                                        <option value="">Chọn phiên bản phim</option>
+
+                                        {availableMovieVersions.map((version) => (
+                                            <option
+                                                key={version.movieVersionId}
+                                                value={String(version.movieVersionId)}
+                                            >
+                                                {version.versionName}
+                                                {" - "}
+                                                {version.audioLanguage}
+                                                {version.subtitleLanguage
+                                                    ? ` - Phụ đề: ${version.subtitleLanguage}`
+                                                    : ""}
                                             </option>
                                         ))}
                                     </select>
+
+                                    {formData.movieId && availableMovieVersions.length === 0 && (
+                                        <small>
+                                            Phim này chưa có phiên bản đang hoạt động.
+                                        </small>
+                                    )}
                                 </div>
 
                                 <div className="admin-showtime-form-group">
@@ -991,7 +1033,9 @@ function AdminShowtimes() {
                                         onChange={handleChange}
                                         required
                                     />
-                                    <small>Nhập giá vé theo bội số 1.000đ, ví dụ: 75.000đ hoặc 95.000đ.</small>
+                                    <small>
+                                        Nhập giá vé theo bội số 1.000đ, ví dụ: 75.000đ hoặc 95.000đ.
+                                    </small>
                                 </div>
 
                                 <div className="admin-showtime-form-group">

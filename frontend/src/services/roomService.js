@@ -1,125 +1,170 @@
 
-import { cinemaRooms as roomsData } from "../data/cinemaRooms.js";
+import api from "./api.js";
 
-const STORAGE_KEY = "viewbook-admin-rooms";
+//========================= Helpers =========================
 
-//=================== Lấy danh sách phòng chiếu ========================
+// Chuyển dữ liệu Backend sang cấu trúc frontend.
+const mapRoomFromApi = (room) => {
+    if (!room) return null;
 
-export const getRooms = async () => {
-    try {
-        const savedRooms = localStorage.getItem(STORAGE_KEY);
-
-        // Chưa có dữ liệu lưu: sử dụng dữ liệu mẫu
-        if (savedRooms === null) {
-            return [...roomsData];
-        }
-
-        const parsedRooms = JSON.parse(savedRooms);
-
-        if (!Array.isArray(parsedRooms)) {
-            throw new Error("Dữ liệu phòng chiếu không hợp lệ.");
-        }
-
-        return parsedRooms;
-    } catch (error) {
-        console.error("Không thể đọc dữ liệu phòng chiếu:", error);
-
-        throw new Error(
-            "Không thể tải danh sách phòng chiếu. Vui lòng thử lại."
-        );
-    }
-};
-
-//=================== Lấy phòng chiếu theo ID ========================
-
-export const getRoomById = async (id) => {
-    const rooms = await getRooms();
-
-    return (
-        rooms.find(
-            (room) => String(room.roomId) === String(id)
-        ) || null
-    );
-};
-
-//=================== Lưu danh sách phòng chiếu ========================
-
-const saveRooms = (rooms) => {
-    try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(rooms)
-        );
-    } catch (error) {
-        console.error("Không thể lưu dữ liệu phòng chiếu:", error);
-
-        throw new Error(
-            "Không thể lưu dữ liệu phòng chiếu trên trình duyệt."
-        );
-    }
-};
-
-//=================== Thêm phòng chiếu ========================
-
-export const createRoom = async (roomData) => {
-    const rooms = await getRooms();
-
-    const newId =
-        Math.max(
-            0,
-            ...rooms.map((room) => Number(room.roomId) || 0)
-        ) + 1;
-
-    const newRoom = {
-        ...roomData,
-        roomId: newId
+    return {
+        roomId: room.roomId,
+        cinemaId: room.cinemaId,
+        roomName: room.roomName || "",
+        roomType: room.roomType || "Standard",
+        capacity: Number(room.capacity) || 0,
+        status: room.status || "Active",
+        createdAt: room.createdAt,
+        updatedAt: room.updatedAt
     };
-
-    saveRooms([...rooms, newRoom]);
-
-    return newRoom;
 };
 
-//=================== Cập nhật phòng chiếu ========================
+// Chuyển dữ liệu frontend sang RoomRequestDto.
+const mapRoomToApi = (room) => ({
+    cinemaId: Number(room.cinemaId),
+    roomName: room.roomName?.trim() || "",
+    roomType: room.roomType || "Standard",
+    capacity: Number(room.capacity),
+    status: room.status || "Active"
+});
 
-export const updateRoom = async (id, roomData) => {
-    const rooms = await getRooms();
+// Chuẩn hóa thông báo lỗi từ Backend hoặc Axios.
+const getErrorMessage = (error, fallbackMessage) => {
+    const status = error.response?.status;
+    const responseData = error.response?.data;
 
-    const roomExists = rooms.some(
-        (room) => String(room.roomId) === String(id)
-    );
-
-    if (!roomExists) {
-        throw new Error("Không tìm thấy phòng chiếu cần cập nhật.");
+    if (status === 401) {
+        return "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.";
     }
 
-    const updatedRooms = rooms.map((room) =>
-        String(room.roomId) === String(id)
-            ? { ...room, ...roomData, roomId: room.roomId }
-            : room
-    );
+    if (status === 403) {
+        return "Bạn không có quyền thực hiện thao tác này.";
+    }
 
-    saveRooms(updatedRooms);
+    if (responseData?.message) {
+        return responseData.message;
+    }
 
-    return updatedRooms.find(
-        (room) => String(room.roomId) === String(id)
-    );
+    if (responseData?.errors) {
+        return Object.values(responseData.errors)
+            .flat()
+            .join("\n");
+    }
+
+    if (responseData?.title) {
+        return responseData.title;
+    }
+
+    return error.message || fallbackMessage;
 };
 
-//=================== Xóa phòng chiếu ========================
+//========================= ROOM API =========================
 
-export const deleteRoom = async (id) => {
-    const rooms = await getRooms();
+// Lấy danh sách phòng chiếu.
+// Có thể lọc theo cinemaId hoặc keyword.
+export const getRooms = async (params = {}) => {
+    try {
+        const response = await api.get("/rooms", {
+            params: {
+                cinemaId: params.cinemaId || undefined,
+                keyword: params.keyword?.trim() || undefined
+            }
+        });
 
-    const updatedRooms = rooms.filter(
-        (room) => String(room.roomId) !== String(id)
-    );
+        return Array.isArray(response.data)
+            ? response.data.map(mapRoomFromApi)
+            : [];
+    } catch (error) {
+        console.error("Không thể tải danh sách phòng chiếu:", error);
 
-    if (updatedRooms.length === rooms.length) {
-        throw new Error("Không tìm thấy phòng chiếu cần xóa.");
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể tải danh sách phòng chiếu."
+            )
+        );
     }
+};
 
-    saveRooms(updatedRooms);
+// Lấy thông tin phòng theo ID.
+export const getRoomById = async (roomId) => {
+    try {
+        const response = await api.get(`/rooms/${roomId}`);
 
-    return true;
+        return mapRoomFromApi(response.data);
+    } catch (error) {
+        if (error.response?.status === 404) {
+            return null;
+        }
+
+        console.error("Không thể tải thông tin phòng chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể tải thông tin phòng chiếu."
+            )
+        );
+    }
+};
+
+// Thêm phòng chiếu mới.
+export const createRoom = async (roomData) => {
+    try {
+        const payload = mapRoomToApi(roomData);
+
+        const response = await api.post("/rooms", payload);
+
+        return mapRoomFromApi(response.data);
+    } catch (error) {
+        console.error("Không thể tạo phòng chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể tạo phòng chiếu."
+            )
+        );
+    }
+};
+
+// Cập nhật thông tin phòng chiếu.
+export const updateRoom = async (roomId, roomData) => {
+    try {
+        const payload = mapRoomToApi(roomData);
+
+        const response = await api.put(
+            `/rooms/${roomId}`,
+            payload
+        );
+
+        return mapRoomFromApi(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật phòng chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể cập nhật phòng chiếu."
+            )
+        );
+    }
+};
+
+// Xóa phòng chiếu.
+export const deleteRoom = async (roomId) => {
+    try {
+        await api.delete(`/rooms/${roomId}`);
+
+        return true;
+    } catch (error) {
+        console.error("Không thể xóa phòng chiếu:", error);
+
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể xóa phòng chiếu."
+            )
+        );
+    }
 };
