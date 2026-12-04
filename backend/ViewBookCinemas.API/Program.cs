@@ -57,6 +57,9 @@ builder.Services.AddScoped<IRoomService, RoomService>();
 // Showtime services
 builder.Services.AddScoped<IShowtimeService, ShowtimeService>();
 
+// Payment services
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+
 // JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException(

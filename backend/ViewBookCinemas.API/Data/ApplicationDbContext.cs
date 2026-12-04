@@ -40,6 +40,8 @@ namespace ViewBookCinemas.API.Data
 
         public DbSet<Showtime> Showtimes { get; set; }
 
+        public DbSet<Payment> Payments { get; set; }
+
         //========================= Model Configuration ========================
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
