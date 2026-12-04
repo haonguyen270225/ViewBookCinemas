@@ -728,3 +728,52 @@
         flex-direction: column;
     }
 }
+
+
+/* Booking API integration */
+
+.admin-bookings-error {
+    margin-bottom: 20px;
+    padding: 13px 16px;
+    border: 1px solid #f3cccc;
+    border-radius: 9px;
+    background: #fff3f3;
+    color: #c44949;
+    font-size: 13px;
+}
+
+.admin-booking-status.pending {
+    background: #fff5df;
+    color: #b7791f;
+}
+
+.admin-booking-status.expired {
+    background: #f0f1f4;
+    color: #697184;
+}
+
+.admin-booking-detail-section > p {
+    margin: 0;
+    color: #8991a1;
+    font-size: 12px;
+}
+
+.admin-booking-detail-items {
+    margin-bottom: 12px;
+}
+
+.admin-booking-detail-items > div {
+    align-items: flex-start;
+    line-height: 1.6;
+}
+
+.admin-bookings-statistics .admin-booking-stat-card strong {
+    overflow-wrap: anywhere;
+    font-size: 20px;
+}
+
+@media (max-width: 600px) {
+    .admin-bookings-statistics .admin-booking-stat-card strong {
+        font-size: 21px;
+    }
+}
