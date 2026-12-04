@@ -56,28 +56,42 @@ const getPaymentStatusClass = (status) => {
     return "unknown";
 };
 
+const getPaymentStatusIcon = (status) => {
+    if (status === "Success") return "bi-check-circle-fill";
+    if (status === "Failed") return "bi-x-octagon-fill";
+    if (status === "Pending") return "bi-clock-history";
+    return "bi-question-circle-fill";
+};
+
+const getPaymentMethodIcon = (method) => {
+    if (method === "MoMo") return "bi-wallet-fill";
+    if (method === "Card") return "bi-credit-card-2-front-fill";
+    return "bi-credit-card";
+};
+
 function AdminPayments() {
     const [payments, setPayments] = useState([]);
+
     const [statistics, setStatistics] = useState({
-        total: 0,
-        successful: 0,
-        failed: 0,
-        pending: 0,
-        totalRevenue: 0,
-        cancelledBookingPayments: 0
+        totalTransactions: 0,
+        successCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        totalAmount: 0,
+        successAmount: 0
     });
 
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
     const [selectedPayment, setSelectedPayment] = useState(null);
+    const [showStatusGuide, setShowStatusGuide] = useState(false);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedMethod, setSelectedMethod] = useState("Tất cả");
     const [selectedStatus, setSelectedStatus] = useState("Tất cả");
     const [selectedDate, setSelectedDate] = useState("");
 
-    //=================== Tải dữ liệu thanh toán ========================
-
+    // Tải dữ liệu từ Backend
     const loadPayments = async () => {
         try {
             setIsLoading(true);
@@ -89,13 +103,18 @@ function AdminPayments() {
             ]);
 
             setPayments(Array.isArray(paymentData) ? paymentData : []);
-            setStatistics(statisticsData);
+
+            setStatistics({
+                totalTransactions: Number(statisticsData?.totalTransactions) || 0,
+                successCount: Number(statisticsData?.successCount) || 0,
+                failedCount: Number(statisticsData?.failedCount) || 0,
+                pendingCount: Number(statisticsData?.pendingCount) || 0,
+                totalAmount: Number(statisticsData?.totalAmount) || 0,
+                successAmount: Number(statisticsData?.successAmount) || 0
+            });
         } catch (err) {
             console.error("Không thể tải dữ liệu thanh toán:", err);
-
-            setError(
-                err.message || "Không thể tải danh sách thanh toán."
-            );
+            setError(err.message || "Không thể tải danh sách thanh toán.");
         } finally {
             setIsLoading(false);
         }
@@ -105,19 +124,17 @@ function AdminPayments() {
         loadPayments();
     }, []);
 
-    //=================== Tìm kiếm và lọc ========================
-
+    // Tìm kiếm và lọc
     const filteredPayments = useMemo(() => {
         const keyword = searchTerm.trim().toLocaleLowerCase("vi");
 
         return payments.filter((payment) => {
             const searchableText = [
                 payment.paymentCode,
-                payment.bookingCode,
-                payment.movie?.title,
-                payment.cinema?.name,
-                payment.room?.roomName,
-                payment.paymentMethod
+                payment.transactionCode,
+                payment.bookingId,
+                payment.paymentMethod,
+                payment.paymentProvider
             ]
                 .filter(Boolean)
                 .join(" ")
@@ -136,7 +153,7 @@ function AdminPayments() {
 
             const matchesDate =
                 !selectedDate ||
-                payment.paymentDate?.slice(0, 10) === selectedDate;
+                payment.createdAt?.slice(0, 10) === selectedDate;
 
             return (
                 matchesSearch &&
@@ -153,8 +170,6 @@ function AdminPayments() {
         selectedDate
     ]);
 
-    //=================== Xóa bộ lọc ========================
-
     const handleClearFilters = () => {
         setSearchTerm("");
         setSelectedMethod("Tất cả");
@@ -162,14 +177,11 @@ function AdminPayments() {
         setSelectedDate("");
     };
 
-    //=================== Xem chi tiết giao dịch ========================
-
     const handleViewDetail = (payment) => {
         setSelectedPayment(payment);
     };
 
-    //=================== Trạng thái tải dữ liệu ========================
-
+    // Loading
     if (isLoading) {
         return (
             <div className="admin-payments">
@@ -181,8 +193,7 @@ function AdminPayments() {
         );
     }
 
-    //=================== Xử lý lỗi ========================
-
+    // Error
     if (error) {
         return (
             <div className="admin-payments">
@@ -196,14 +207,13 @@ function AdminPayments() {
                         onClick={loadPayments}
                         disabled={isLoading}
                     >
+                        <i className="bi bi-arrow-clockwise"></i>
                         Thử tải lại
                     </button>
                 </div>
             </div>
         );
     }
-
-    //=================== Giao diện quản lý thanh toán ========================
 
     return (
         <div className="admin-payments">
@@ -212,8 +222,8 @@ function AdminPayments() {
                 <div>
                     <h3>Quản lý thanh toán</h3>
                     <p>
-                        Theo dõi giao dịch, phương thức thanh toán và doanh
-                        thu từ các đơn đặt vé.
+                        Theo dõi giao dịch, phương thức thanh toán và
+                        doanh thu từ các đơn đặt vé.
                     </p>
                 </div>
 
@@ -232,70 +242,174 @@ function AdminPayments() {
             <div className="admin-payments-statistics">
                 <div className="admin-payment-stat-card">
                     <div className="admin-payment-stat-icon blue">
-                        <i className="bi bi-receipt"></i>
+                        <i className="bi bi-receipt-cutoff"></i>
                     </div>
                     <div>
                         <span>Tổng giao dịch</span>
-                        <strong>{statistics.total}</strong>
+                        <strong>{statistics.totalTransactions}</strong>
                     </div>
                 </div>
 
                 <div className="admin-payment-stat-card">
                     <div className="admin-payment-stat-icon green">
-                        <i className="bi bi-check-circle"></i>
+                        <i className="bi bi-check-circle-fill"></i>
                     </div>
                     <div>
                         <span>Thành công</span>
-                        <strong>{statistics.successful}</strong>
+                        <strong>{statistics.successCount}</strong>
                     </div>
                 </div>
 
                 <div className="admin-payment-stat-card">
                     <div className="admin-payment-stat-icon red">
-                        <i className="bi bi-x-circle"></i>
+                        <i className="bi bi-x-octagon-fill"></i>
                     </div>
                     <div>
                         <span>Thất bại</span>
-                        <strong>{statistics.failed}</strong>
+                        <strong>{statistics.failedCount}</strong>
                     </div>
                 </div>
 
                 <div className="admin-payment-stat-card">
-                    <div className="admin-payment-stat-icon purple">
-                        <i className="bi bi-cash-stack"></i>
+                    <div className="admin-payment-stat-icon orange">
+                        <i className="bi bi-clock-history"></i>
                     </div>
                     <div>
-                        <span>Doanh thu thành công</span>
-                        <strong className="revenue">
-                            {formatPrice(statistics.totalRevenue)}
-                        </strong>
+                        <span>Đang xử lý</span>
+                        <strong>{statistics.pendingCount}</strong>
                     </div>
                 </div>
             </div>
 
-            {/* Thông tin nghiệp vụ */}
+            {/* Tổng tiền giao dịch */}
             <div className="admin-payments-note">
-                <i className="bi bi-info-circle"></i>
-                <div>
-                    <strong>Lưu ý về dữ liệu giao dịch</strong>
+                <div className="admin-payments-note-icon">
+                    <i className="bi bi-cash-stack"></i>
+                </div>
+
+                <div className="admin-payments-note-content">
+                    <strong>
+                        Tổng tiền giao dịch: {formatPrice(statistics.totalAmount)}
+                    </strong>
                     <p>
-                        Đây là dữ liệu thanh toán mô phỏng được ghi nhận từ
-                        các đơn đặt vé. Đơn bị hủy không đồng nghĩa với giao
-                        dịch đã được hoàn tiền.
+                        Doanh thu từ giao dịch thành công:{" "}
+                        <strong>{formatPrice(statistics.successAmount)}</strong>.
+                        Giao dịch thất bại hoặc đang xử lý chưa được tính
+                        vào doanh thu thành công.
                     </p>
                 </div>
+
+                <button
+                    type="button"
+                    className={`admin-payment-guide-button ${
+                        showStatusGuide ? "active" : ""
+                    }`}
+                    onClick={() =>
+                        setShowStatusGuide((current) => !current)
+                    }
+                    aria-expanded={showStatusGuide}
+                >
+                    <i className="bi bi-journal-text"></i>
+                    Ghi chú trạng thái
+                    <i
+                        className={`bi ${
+                            showStatusGuide
+                                ? "bi-chevron-up"
+                                : "bi-chevron-down"
+                        } guide-chevron`}
+                    ></i>
+                </button>
             </div>
+
+            {/* Giải thích trạng thái */}
+            {showStatusGuide && (
+                <section className="admin-payment-status-guide">
+                    <div className="admin-payment-status-guide-heading">
+                        <div>
+                            <h5>
+                                <i className="bi bi-info-circle-fill"></i>
+                                Ý nghĩa trạng thái giao dịch
+                            </h5>
+                            <p>
+                                Giải thích trạng thái được ghi nhận trong
+                                hệ thống thanh toán.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowStatusGuide(false)}
+                            aria-label="Đóng ghi chú"
+                        >
+                            <i className="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+
+                    <div className="admin-payment-guide-grid">
+                        <div className="admin-payment-guide-item pending">
+                            <div className="admin-payment-guide-icon">
+                                <i className="bi bi-clock-history"></i>
+                            </div>
+                            <div>
+                                <strong>Đang xử lý</strong>
+                                <p>
+                                    Giao dịch đã được tạo nhưng chưa có
+                                    kết quả thanh toán cuối cùng. Hệ thống
+                                    đang chờ phản hồi hoặc xác nhận giao dịch.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="admin-payment-guide-item success">
+                            <div className="admin-payment-guide-icon">
+                                <i className="bi bi-check-circle-fill"></i>
+                            </div>
+                            <div>
+                                <strong>Thành công</strong>
+                                <p>
+                                    Giao dịch đã được xác nhận thanh toán
+                                    thành công. Số tiền được tính vào doanh
+                                    thu thanh toán thành công.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="admin-payment-guide-item failed">
+                            <div className="admin-payment-guide-icon">
+                                <i className="bi bi-x-octagon-fill"></i>
+                            </div>
+                            <div>
+                                <strong>Thất bại</strong>
+                                <p>
+                                    Giao dịch không hoàn tất thành công.
+                                    Có thể do bị từ chối, lỗi xử lý hoặc
+                                    không thể xác nhận thanh toán.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="admin-payment-guide-footnote">
+                        <i className="bi bi-lightbulb"></i>
+                        Trạng thái giao dịch thanh toán không đồng nghĩa
+                        với trạng thái đơn đặt vé. Giao dịch thất bại
+                        không có nghĩa đơn đã được hủy; giao dịch thành
+                        công cũng không tự động đồng nghĩa đã hoàn tiền.
+                    </div>
+                </section>
+            )}
 
             {/* Bộ lọc */}
             <section className="admin-payments-filter">
                 <div className="admin-payments-filter-heading">
                     <div>
                         <h5>
-                            <i className="bi bi-funnel"></i>
+                            <i className="bi bi-funnel-fill"></i>
                             Tìm kiếm và lọc
                         </h5>
                         <p>
-                            Tìm theo mã giao dịch, mã đặt vé, phim hoặc rạp.
+                            Tìm theo mã giao dịch, mã đơn đặt vé hoặc mã
+                            giao dịch của nhà cung cấp.
                         </p>
                     </div>
 
@@ -304,6 +418,7 @@ function AdminPayments() {
                         className="admin-payments-clear"
                         onClick={handleClearFilters}
                     >
+                        <i className="bi bi-arrow-counterclockwise"></i>
                         Xóa bộ lọc
                     </button>
                 </div>
@@ -321,7 +436,7 @@ function AdminPayments() {
                                 onChange={(event) =>
                                     setSearchTerm(event.target.value)
                                 }
-                                placeholder="Mã giao dịch, mã đơn, phim..."
+                                placeholder="Mã giao dịch, mã đơn..."
                             />
                         </div>
                     </div>
@@ -338,9 +453,7 @@ function AdminPayments() {
                                 setSelectedMethod(event.target.value)
                             }
                         >
-                            <option value="Tất cả">
-                                Tất cả phương thức
-                            </option>
+                            <option value="Tất cả">Tất cả phương thức</option>
 
                             {PAYMENT_METHOD_OPTIONS.map((item) => (
                                 <option key={item.value} value={item.value}>
@@ -362,9 +475,7 @@ function AdminPayments() {
                                 setSelectedStatus(event.target.value)
                             }
                         >
-                            <option value="Tất cả">
-                                Tất cả trạng thái
-                            </option>
+                            <option value="Tất cả">Tất cả trạng thái</option>
 
                             {PAYMENT_STATUS_OPTIONS.map((item) => (
                                 <option key={item.value} value={item.value}>
@@ -376,7 +487,7 @@ function AdminPayments() {
 
                     <div className="admin-payments-field">
                         <label htmlFor="paymentDate">
-                            Ngày thanh toán
+                            Ngày tạo giao dịch
                         </label>
 
                         <input
@@ -395,7 +506,10 @@ function AdminPayments() {
             <section className="admin-payments-list">
                 <div className="admin-payments-list-heading">
                     <div>
-                        <h5>Danh sách giao dịch</h5>
+                        <h5>
+                            <i className="bi bi-list-ul"></i>
+                            Danh sách giao dịch
+                        </h5>
                         <p>
                             Hiển thị {filteredPayments.length} / {payments.length} giao dịch
                         </p>
@@ -408,8 +522,8 @@ function AdminPayments() {
                             <tr>
                                 <th>Mã giao dịch</th>
                                 <th>Mã đơn đặt vé</th>
-                                <th>Thông tin phim</th>
-                                <th>Ngày thanh toán</th>
+                                <th>Mã giao dịch nhà cung cấp</th>
+                                <th>Ngày tạo</th>
                                 <th>Phương thức</th>
                                 <th>Số tiền</th>
                                 <th>Trạng thái</th>
@@ -429,29 +543,37 @@ function AdminPayments() {
 
                                         <td>
                                             <strong className="admin-payment-booking-code">
-                                                {payment.bookingCode}
+                                                #{payment.bookingId}
                                             </strong>
                                         </td>
 
                                         <td>
-                                            <div className="admin-payment-movie">
-                                                <strong>
-                                                    {payment.movie?.title || "Chưa rõ phim"}
-                                                </strong>
-                                                <span>
-                                                    {payment.cinema?.name || "Chưa rõ rạp"}
-                                                </span>
-                                            </div>
+                                            {payment.transactionCode || "Chưa có"}
                                         </td>
 
                                         <td>
-                                            {formatDateTime(payment.paymentDate)}
+                                            {formatDateTime(payment.createdAt)}
                                         </td>
 
                                         <td>
-                                            <span className={`admin-payment-method ${payment.paymentMethod === "MoMo" ? "momo" : "card"}`}>
-                                                <i className={`bi ${payment.paymentMethod === "MoMo" ? "bi-wallet2" : "bi-credit-card"}`}></i>
-                                                {getPaymentMethodLabel(payment.paymentMethod)}
+                                            <span
+                                                className={`admin-payment-method ${
+                                                    payment.paymentMethod === "MoMo"
+                                                        ? "momo"
+                                                        : payment.paymentMethod === "Card"
+                                                            ? "card"
+                                                            : "other"
+                                                }`}
+                                            >
+                                                <i
+                                                    className={`bi ${getPaymentMethodIcon(
+                                                        payment.paymentMethod
+                                                    )}`}
+                                                ></i>
+
+                                                {getPaymentMethodLabel(
+                                                    payment.paymentMethod
+                                                )}
                                             </span>
                                         </td>
 
@@ -462,8 +584,19 @@ function AdminPayments() {
                                         </td>
 
                                         <td>
-                                            <span className={`admin-payment-status ${getPaymentStatusClass(payment.paymentStatus)}`}>
-                                                {getPaymentStatusLabel(payment.paymentStatus)}
+                                            <span
+                                                className={`admin-payment-status ${getPaymentStatusClass(
+                                                    payment.paymentStatus
+                                                )}`}
+                                            >
+                                                <i
+                                                    className={`bi ${getPaymentStatusIcon(
+                                                        payment.paymentStatus
+                                                    )}`}
+                                                ></i>
+                                                {getPaymentStatusLabel(
+                                                    payment.paymentStatus
+                                                )}
                                             </span>
                                         </td>
 
@@ -471,10 +604,12 @@ function AdminPayments() {
                                             <button
                                                 type="button"
                                                 className="admin-payment-detail-button"
-                                                onClick={() => handleViewDetail(payment)}
+                                                onClick={() =>
+                                                    handleViewDetail(payment)
+                                                }
                                                 title="Xem chi tiết giao dịch"
                                             >
-                                                <i className="bi bi-eye"></i>
+                                                <i className="bi bi-eye-fill"></i>
                                                 Chi tiết
                                             </button>
                                         </td>
@@ -485,9 +620,12 @@ function AdminPayments() {
                                     <td colSpan="8">
                                         <div className="admin-payments-no-result">
                                             <i className="bi bi-search"></i>
-                                            <strong>Không tìm thấy giao dịch</strong>
+                                            <strong>
+                                                Không tìm thấy giao dịch
+                                            </strong>
                                             <span>
-                                                Thử thay đổi từ khóa hoặc điều kiện lọc.
+                                                Thử thay đổi từ khóa hoặc điều
+                                                kiện lọc.
                                             </span>
                                         </div>
                                     </td>
@@ -498,7 +636,7 @@ function AdminPayments() {
                 </div>
             </section>
 
-            {/* Modal chi tiết giao dịch */}
+            {/* Modal chi tiết */}
             {selectedPayment && (
                 <div
                     className="admin-payment-modal-backdrop"
@@ -537,139 +675,103 @@ function AdminPayments() {
                                 <strong>
                                     {formatPrice(selectedPayment.amount)}
                                 </strong>
-                                <span className={`admin-payment-status ${getPaymentStatusClass(selectedPayment.paymentStatus)}`}>
-                                    {getPaymentStatusLabel(selectedPayment.paymentStatus)}
+
+                                <span
+                                    className={`admin-payment-status ${getPaymentStatusClass(
+                                        selectedPayment.paymentStatus
+                                    )}`}
+                                >
+                                    <i
+                                        className={`bi ${getPaymentStatusIcon(
+                                            selectedPayment.paymentStatus
+                                        )}`}
+                                    ></i>
+                                    {getPaymentStatusLabel(
+                                        selectedPayment.paymentStatus
+                                    )}
                                 </span>
                             </div>
 
                             <div className="admin-payment-detail-section">
-                                <h5>Thông tin thanh toán</h5>
+                                <h5>
+                                    <i className="bi bi-receipt"></i>
+                                    Thông tin thanh toán
+                                </h5>
 
                                 <div className="admin-payment-detail-grid">
                                     <div>
                                         <span>Mã giao dịch</span>
-                                        <strong>{selectedPayment.paymentCode}</strong>
+                                        <strong>
+                                            {selectedPayment.paymentCode}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Mã đơn đặt vé</span>
+                                        <strong>
+                                            #{selectedPayment.bookingId}
+                                        </strong>
                                     </div>
 
                                     <div>
                                         <span>Phương thức</span>
                                         <strong>
-                                            {getPaymentMethodLabel(selectedPayment.paymentMethod)}
+                                            {getPaymentMethodLabel(
+                                                selectedPayment.paymentMethod
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Nhà cung cấp</span>
+                                        <strong>
+                                            {selectedPayment.paymentProvider || "Không có"}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Mã giao dịch nhà cung cấp</span>
+                                        <strong>
+                                            {selectedPayment.transactionCode || "Chưa có"}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Ngày tạo giao dịch</span>
+                                        <strong>
+                                            {formatDateTime(selectedPayment.createdAt)}
                                         </strong>
                                     </div>
 
                                     <div>
                                         <span>Ngày thanh toán</span>
                                         <strong>
-                                            {formatDateTime(selectedPayment.paymentDate)}
+                                            {formatDateTime(selectedPayment.paidAt)}
                                         </strong>
                                     </div>
 
                                     <div>
-                                        <span>Trạng thái đơn đặt vé</span>
+                                        <span>Cập nhật lần cuối</span>
                                         <strong>
-                                            {selectedPayment.bookingStatus === "Confirmed"
-                                                ? "Đã xác nhận"
-                                                : selectedPayment.bookingStatus === "Cancelled"
-                                                    ? "Đã hủy"
-                                                    : selectedPayment.bookingStatus === "Completed"
-                                                        ? "Đã hoàn thành"
-                                                        : selectedPayment.bookingStatus || "Chưa xác định"}
+                                            {formatDateTime(selectedPayment.updatedAt)}
                                         </strong>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="admin-payment-detail-section">
-                                <h5>Thông tin đơn đặt vé</h5>
+                            {selectedPayment.failureReason && (
+                                <div className="admin-payment-detail-section">
+                                    <h5>
+                                        <i className="bi bi-exclamation-triangle-fill"></i>
+                                        Lý do giao dịch thất bại
+                                    </h5>
 
-                                <div className="admin-payment-detail-grid">
-                                    <div>
-                                        <span>Mã đơn đặt vé</span>
-                                        <strong>{selectedPayment.bookingCode}</strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Phim</span>
-                                        <strong>
-                                            {selectedPayment.movie?.title || "Chưa rõ phim"}
-                                        </strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Rạp chiếu</span>
-                                        <strong>
-                                            {selectedPayment.cinema?.name || "Chưa rõ rạp"}
-                                        </strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Phòng chiếu</span>
-                                        <strong>
-                                            {selectedPayment.room?.roomName || "Chưa rõ phòng"}
-                                        </strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Suất chiếu</span>
-                                        <strong>
-                                            {formatDateTime(selectedPayment.showtime?.startTime)}
-                                        </strong>
-                                    </div>
-
-                                    <div>
-                                        <span>Ghế đã đặt</span>
-                                        <strong>
-                                            {(selectedPayment.seats || [])
-                                                .map((seat) => seat.seatCode)
-                                                .filter(Boolean)
-                                                .join(", ") || "Không có"}
-                                        </strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="admin-payment-detail-section">
-                                <h5>Chi tiết số tiền</h5>
-
-                                <div className="admin-payment-price-row">
-                                    <span>Tiền vé</span>
-                                    <strong>
-                                        {formatPrice(selectedPayment.seatTotal)}
-                                    </strong>
-                                </div>
-
-                                <div className="admin-payment-price-row">
-                                    <span>Sản phẩm</span>
-                                    <strong>
-                                        {formatPrice(selectedPayment.productTotal)}
-                                    </strong>
-                                </div>
-
-                                <div className="admin-payment-price-row">
-                                    <span>Combo</span>
-                                    <strong>
-                                        {formatPrice(selectedPayment.comboTotal)}
-                                    </strong>
-                                </div>
-
-                                <div className="admin-payment-price-row total">
-                                    <span>Tổng thanh toán</span>
-                                    <strong>
-                                        {formatPrice(selectedPayment.amount)}
-                                    </strong>
-                                </div>
-                            </div>
-
-                            {selectedPayment.bookingStatus === "Cancelled" &&
-                                selectedPayment.paymentStatus === "Success" && (
                                     <div className="admin-payment-refund-note">
-                                        <i className="bi bi-info-circle"></i>
-                                        Đơn đặt vé đã bị hủy nhưng giao dịch vẫn
-                                        được ghi nhận thành công. Hệ thống hiện
-                                        chưa ghi nhận nghiệp vụ hoàn tiền.
+                                        <i className="bi bi-info-circle-fill"></i>
+                                        {selectedPayment.failureReason}
                                     </div>
-                                )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="admin-payment-modal-footer">

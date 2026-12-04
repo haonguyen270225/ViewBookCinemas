@@ -1,138 +1,93 @@
 
-import { getBookings } from "./bookingService.js";
+import api from "./api.js";
 
-//=================== Chuẩn hóa giao dịch ========================
-
-const normalizePayment = (booking) => {
-    if (!booking || !booking.paymentStatus) {
-        return null;
-    }
-
-    return {
-        paymentId: booking.bookingId,
-
-        paymentCode: `VBP-${booking.bookingCode}`,
-
-        bookingId: booking.bookingId,
-        bookingCode: booking.bookingCode,
-
-        paymentMethod: booking.paymentMethod,
-        paymentStatus: booking.paymentStatus,
-
-        amount: Number(booking.totalPrice) || 0,
-
-        paymentDate:
-            booking.paidAt ||
-            booking.bookingDate ||
-            null,
-
-        bookingStatus: booking.bookingStatus,
-
-        movie: booking.movie || {},
-        cinema: booking.cinema || {},
-        room: booking.room || {},
-        showtime: booking.showtime || {},
-
-        seats: booking.seats || [],
-        products: booking.products || [],
-        combos: booking.combos || [],
-
-        seatTotal: Number(booking.seatTotal) || 0,
-        productTotal: Number(booking.productTotal) || 0,
-        comboTotal: Number(booking.comboTotal) || 0,
-
-        createdAt: booking.bookingDate || null
-    };
+// Chuẩn hóa thông báo lỗi từ Backend
+const getErrorMessage = (error, fallbackMessage) => {
+    return (
+        error.response?.data?.message ||
+        error.response?.data?.title ||
+        error.message ||
+        fallbackMessage
+    );
 };
 
-//=================== Lấy danh sách thanh toán ========================
-
-export const getPayments = async () => {
-    const bookings = await getBookings();
-
-    return bookings
-        .map(normalizePayment)
-        .filter(Boolean)
-        .sort((a, b) => {
-            return (
-                new Date(b.paymentDate || 0).getTime() -
-                new Date(a.paymentDate || 0).getTime()
-            );
+// Lấy danh sách giao dịch
+export const getPayments = async (filters = {}) => {
+    try {
+        const response = await api.get("/payments", {
+            params: {
+                bookingId: filters.bookingId || undefined,
+                paymentMethod: filters.paymentMethod || undefined,
+                paymentStatus: filters.paymentStatus || undefined,
+                fromDate: filters.fromDate || undefined,
+                toDate: filters.toDate || undefined
+            }
         });
+
+        return Array.isArray(response.data) ? response.data : [];
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(error, "Không thể tải danh sách thanh toán.")
+        );
+    }
 };
 
-//=================== Lấy thanh toán theo ID ========================
+// Lấy giao dịch theo ID
+export const getPaymentById = async (paymentId) => {
+    try {
+        const response = await api.get(`/payments/${paymentId}`);
+        return response.data;
+    } catch (error) {
+        if (error.response?.status === 404) {
+            return null;
+        }
 
-export const getPaymentById = async (id) => {
-    const payments = await getPayments();
-
-    return (
-        payments.find(
-            (payment) =>
-                String(payment.paymentId) === String(id)
-        ) || null
-    );
+        throw new Error(
+            getErrorMessage(error, "Không thể tải thông tin giao dịch.")
+        );
+    }
 };
 
-//=================== Lấy thanh toán theo mã ========================
-
+// Lấy giao dịch theo mã thanh toán
 export const getPaymentByCode = async (paymentCode) => {
-    const payments = await getPayments();
+    try {
+        const payments = await getPayments();
 
-    return (
-        payments.find(
-            (payment) =>
-                payment.paymentCode === paymentCode
-        ) || null
-    );
+        return (
+            payments.find(
+                (payment) => payment.paymentCode === paymentCode
+            ) || null
+        );
+    } catch (error) {
+        throw error;
+    }
 };
 
-//=================== Lấy thanh toán theo đơn đặt vé ========================
-
+// Lấy giao dịch theo mã đơn đặt vé
 export const getPaymentByBookingId = async (bookingId) => {
-    const payments = await getPayments();
+    try {
+        const payments = await getPayments({ bookingId });
 
-    return (
-        payments.find(
-            (payment) =>
-                String(payment.bookingId) === String(bookingId)
-        ) || null
-    );
+        return payments[0] || null;
+    } catch (error) {
+        throw error;
+    }
 };
 
-//=================== Thống kê thanh toán ========================
+// Lấy thống kê thanh toán
+export const getPaymentStatistics = async (filters = {}) => {
+    try {
+        const response = await api.get("/payments/statistics", {
+            params: {
+                fromDate: filters.fromDate || undefined,
+                toDate: filters.toDate || undefined
+            }
+        });
 
-export const getPaymentStatistics = async () => {
-    const payments = await getPayments();
-
-    const successfulPayments = payments.filter(
-        (payment) => payment.paymentStatus === "Success"
-    );
-
-    const failedPayments = payments.filter(
-        (payment) => payment.paymentStatus === "Failed"
-    );
-
-    const pendingPayments = payments.filter(
-        (payment) => payment.paymentStatus === "Pending"
-    );
-
-    const cancelledBookings = successfulPayments.filter(
-        (payment) => payment.bookingStatus === "Cancelled"
-    );
-
-    return {
-        total: payments.length,
-
-        successful: successfulPayments.length,
-        failed: failedPayments.length,
-        pending: pendingPayments.length,
-
-        totalRevenue: successfulPayments.reduce(
-            (total, payment) => total + payment.amount,
-            0
-        ),
-
-        cancelledBookingPayments: cancelledBookings.length
-    };
+        return response.data;
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(error, "Không thể tải thống kê thanh toán.")
+        );
+    }
 };
