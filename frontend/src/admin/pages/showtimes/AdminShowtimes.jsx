@@ -34,6 +34,15 @@ const EMPTY_FORM = {
 
 //=================== Hàm hỗ trợ ========================
 
+const isActiveMovieVersion = (version) => {
+    return (
+        version?.status === true ||
+        version?.status === "true" ||
+        version?.status === 1 ||
+        version?.status === "1"
+    );
+};
+
 const getLocalDateTime = (date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -172,6 +181,9 @@ function AdminShowtimes() {
             setCinemas(cinemasData);
             setRooms(roomsData);
             setMovieVersions(movieVersionsData);
+
+            console.log("Movie versions từ API:", movieVersionsData);
+            console.log("Movies từ API:", moviesData);
         } catch (error) {
             console.error("Không thể tải dữ liệu lịch chiếu:", error);
 
@@ -208,7 +220,7 @@ function AdminShowtimes() {
         return movieVersions.filter(
             (version) =>
                 String(version.movieId) === String(formData.movieId) &&
-                version.status === true
+                isActiveMovieVersion(version)
         );
     }, [movieVersions, formData.movieId]);
 
@@ -311,14 +323,21 @@ function AdminShowtimes() {
                 room.status === "Active"
         );
 
-        const firstMovie = movies[0];
+        // Ưu tiên chọn phim có ít nhất một phiên bản đang hoạt động.
+        const firstMovie = movies.find((movie) =>
+            movieVersions.some(
+                (version) =>
+                    String(version.movieId) === String(movie.id) &&
+                    isActiveMovieVersion(version)
+            )
+        );
+
         const startTime = getDefaultStartTime();
 
-        // Chọn phiên bản hoạt động đầu tiên của phim mặc định.
         const firstVersion = movieVersions.find(
             (version) =>
                 String(version.movieId) === String(firstMovie?.id) &&
-                version.status === true
+                isActiveMovieVersion(version)
         );
 
         setEditingShowtime(null);
@@ -401,7 +420,7 @@ function AdminShowtimes() {
                 const firstVersion = movieVersions.find(
                     (version) =>
                         String(version.movieId) === String(value) &&
-                        version.status === true
+                        isActiveMovieVersion(version)
                 );
 
                 return {
@@ -441,15 +460,28 @@ function AdminShowtimes() {
     const handleSubmit = async (event) => {
         event.preventDefault();
 
-        if (
-            !formData.movieId ||
-            !formData.cinemaId ||
-            !formData.roomId ||
-            !formData.movieVersionId ||
-            !formData.startTime ||
-            !formData.endTime
-        ) {
-            alert("Vui lòng nhập đầy đủ thông tin suất chiếu.");
+        const requiredFields = {
+            movieId: formData.movieId,
+            cinemaId: formData.cinemaId,
+            roomId: formData.roomId,
+            movieVersionId: formData.movieVersionId,
+            startTime: formData.startTime,
+            endTime: formData.endTime
+        };
+
+        const missingFields = Object.entries(requiredFields)
+            .filter(([, value]) =>
+                value === "" || value === null || value === undefined
+            )
+            .map(([field]) => field);
+
+        console.log("Dữ liệu form tạo suất chiếu:", formData);
+        console.log("Các trường còn thiếu:", missingFields);
+
+        if (missingFields.length > 0) {
+            alert(
+                `Thông tin chưa đầy đủ. Trường còn thiếu: ${missingFields.join(", ")}`
+            );
             return;
         }
 
@@ -484,6 +516,19 @@ function AdminShowtimes() {
             price <= 0
         ) {
             alert("Giá vé phải là số nguyên dương.");
+            return;
+        }
+
+        // Kiểm tra phiên bản phim có thực sự thuộc phim đã chọn hay không.
+        const selectedVersion = movieVersions.find(
+            (version) =>
+                String(version.movieVersionId) === String(formData.movieVersionId) &&
+                String(version.movieId) === String(formData.movieId) &&
+                isActiveMovieVersion(version)
+        );
+
+        if (!selectedVersion) {
+            alert("Phiên bản phim không hợp lệ hoặc không còn hoạt động. Vui lòng chọn lại phiên bản phim.");
             return;
         }
 
@@ -627,7 +672,11 @@ function AdminShowtimes() {
                     type="button"
                     className="admin-showtimes-add-button"
                     onClick={handleOpenCreate}
-                    disabled={movies.length === 0 || activeCinemas.length === 0}
+                    disabled={
+                        movies.length === 0 ||
+                        activeCinemas.length === 0 ||
+                        movieVersions.length === 0
+                    }
                 >
                     <i className="bi bi-plus-lg"></i>
                     Thêm suất chiếu
