@@ -115,7 +115,7 @@ function AdminBookings() {
 
     const [appliedFilters, setAppliedFilters] = useState({});
 
-    // Tải danh sách và thống kê từ Backend
+    // Tải danh sách đặt vé và thống kê từ Backend
     const loadBookings = useCallback(async (filters = {}, showLoading = true) => {
         try {
             if (showLoading) {
@@ -144,6 +144,7 @@ function AdminBookings() {
             setStatistics(statisticsData);
         } catch (err) {
             console.error("Không thể tải dữ liệu đặt vé:", err);
+
             setError(
                 err.message || "Không thể tải dữ liệu đặt vé."
             );
@@ -153,13 +154,16 @@ function AdminBookings() {
         }
     }, []);
 
+    // Tải dữ liệu lần đầu
     useEffect(() => {
         loadBookings({}, true);
     }, [loadBookings]);
 
-    // Áp dụng bộ lọc từ Backend
+    // Áp dụng bộ lọc
     const handleApplyFilters = async (event) => {
         event.preventDefault();
+
+        if (isLoading || isRefreshing) return;
 
         const filters = {
             bookingCode: searchTerm.trim() || undefined,
@@ -170,11 +174,14 @@ function AdminBookings() {
         };
 
         setAppliedFilters(filters);
+
         await loadBookings(filters, true);
     };
 
-    // Xóa bộ lọc
+    // Xóa toàn bộ bộ lọc
     const handleClearFilters = async () => {
+        if (isLoading || isRefreshing) return;
+
         setSearchTerm("");
         setSelectedStatus("");
         setSelectedPaymentStatus("");
@@ -184,9 +191,11 @@ function AdminBookings() {
         await loadBookings({}, true);
     };
 
-    // Làm mới dữ liệu
+    // Làm mới dữ liệu theo bộ lọc đang áp dụng
     const handleRefresh = async () => {
-        await loadBookings(appliedFilters, false);
+        if (isLoading || isRefreshing) return;
+
+        await loadBookings({ ...appliedFilters }, false);
     };
 
     // Mở chi tiết đơn đặt vé
@@ -206,6 +215,7 @@ function AdminBookings() {
             setSelectedBooking(detail);
         } catch (err) {
             console.error("Không thể tải chi tiết đơn:", err);
+
             setDetailError(
                 err.message || "Không thể tải chi tiết đơn đặt vé."
             );
@@ -220,7 +230,7 @@ function AdminBookings() {
         setDetailError("");
     };
 
-    // Đóng modal khi nhấn Escape
+    // Đóng modal bằng phím Escape
     useEffect(() => {
         const handleKeyDown = (event) => {
             if (event.key === "Escape") {
@@ -235,7 +245,8 @@ function AdminBookings() {
         };
     }, []);
 
-    if (isLoading) {
+    // Trạng thái tải dữ liệu ban đầu
+    if (isLoading && bookings.length === 0) {
         return (
             <div className="admin-bookings">
                 <div className="admin-bookings-empty">
@@ -247,6 +258,7 @@ function AdminBookings() {
         );
     }
 
+    // Lỗi tải dữ liệu lần đầu
     if (error && bookings.length === 0) {
         return (
             <div className="admin-bookings">
@@ -258,6 +270,7 @@ function AdminBookings() {
                     <button
                         type="button"
                         onClick={() => loadBookings(appliedFilters, true)}
+                        disabled={isLoading}
                     >
                         <i className="bi bi-arrow-clockwise"></i>
                         {" "}Thử tải lại
@@ -283,22 +296,29 @@ function AdminBookings() {
                     type="button"
                     className="admin-bookings-refresh"
                     onClick={handleRefresh}
-                    disabled={isRefreshing}
+                    disabled={isLoading || isRefreshing}
+                    aria-label="Làm mới danh sách đặt vé"
+                    title="Tải lại danh sách và thống kê"
                 >
-                    <i className={`bi ${isRefreshing
-                        ? "bi-arrow-repeat"
-                        : "bi-arrow-clockwise"}`}
+                    <i
+                        className={`bi ${
+                            isRefreshing
+                                ? "bi-arrow-repeat admin-bookings-spinning"
+                                : "bi-arrow-clockwise"
+                        }`}
                     ></i>
+
                     {isRefreshing ? "Đang tải..." : "Làm mới"}
                 </button>
             </div>
 
-            {/* Thống kê */}
+            {/* Thống kê số lượng đơn */}
             <div className="admin-bookings-statistics">
                 <div className="admin-booking-stat-card">
                     <div className="admin-booking-stat-icon blue">
                         <i className="bi bi-ticket-perforated"></i>
                     </div>
+
                     <div>
                         <span>Tổng đơn đặt vé</span>
                         <strong>
@@ -311,6 +331,7 @@ function AdminBookings() {
                     <div className="admin-booking-stat-icon green">
                         <i className="bi bi-check-circle"></i>
                     </div>
+
                     <div>
                         <span>Đã xác nhận</span>
                         <strong>
@@ -323,6 +344,7 @@ function AdminBookings() {
                     <div className="admin-booking-stat-icon purple">
                         <i className="bi bi-hourglass-split"></i>
                     </div>
+
                     <div>
                         <span>Đang chờ</span>
                         <strong>
@@ -335,6 +357,7 @@ function AdminBookings() {
                     <div className="admin-booking-stat-icon red">
                         <i className="bi bi-x-circle"></i>
                     </div>
+
                     <div>
                         <span>Đã hủy</span>
                         <strong>
@@ -345,12 +368,8 @@ function AdminBookings() {
             </div>
 
             {/* Thống kê doanh thu */}
-            <div className="admin-bookings-list" style={{ padding: "20px" }}>
-                <div className="admin-bookings-list-heading" style={{
-                    padding: 0,
-                    marginBottom: "18px",
-                    border: 0
-                }}>
+            <div className="admin-bookings-list admin-bookings-revenue">
+                <div className="admin-bookings-list-heading">
                     <div>
                         <h5>Giá trị đặt vé</h5>
                         <p>Tổng hợp số liệu từ API thống kê đặt vé.</p>
@@ -362,9 +381,12 @@ function AdminBookings() {
                         <div className="admin-booking-stat-icon green">
                             <i className="bi bi-cash-stack"></i>
                         </div>
+
                         <div>
                             <span>Tổng doanh thu</span>
-                            <strong>{formatPrice(statistics?.totalRevenue)}</strong>
+                            <strong>
+                                {formatPrice(statistics?.totalRevenue)}
+                            </strong>
                         </div>
                     </div>
 
@@ -372,9 +394,12 @@ function AdminBookings() {
                         <div className="admin-booking-stat-icon blue">
                             <i className="bi bi-ticket"></i>
                         </div>
+
                         <div>
                             <span>Doanh thu vé</span>
-                            <strong>{formatPrice(statistics?.ticketRevenue)}</strong>
+                            <strong>
+                                {formatPrice(statistics?.ticketRevenue)}
+                            </strong>
                         </div>
                     </div>
 
@@ -382,9 +407,12 @@ function AdminBookings() {
                         <div className="admin-booking-stat-icon purple">
                             <i className="bi bi-cup-straw"></i>
                         </div>
+
                         <div>
                             <span>Doanh thu sản phẩm</span>
-                            <strong>{formatPrice(statistics?.productRevenue)}</strong>
+                            <strong>
+                                {formatPrice(statistics?.productRevenue)}
+                            </strong>
                         </div>
                     </div>
 
@@ -392,15 +420,18 @@ function AdminBookings() {
                         <div className="admin-booking-stat-icon red">
                             <i className="bi bi-tag"></i>
                         </div>
+
                         <div>
                             <span>Tổng giảm giá</span>
-                            <strong>{formatPrice(statistics?.totalDiscount)}</strong>
+                            <strong>
+                                {formatPrice(statistics?.totalDiscount)}
+                            </strong>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Thông báo lỗi khi tải lại */}
+            {/* Thông báo lỗi */}
             {error && (
                 <div className="admin-bookings-error">
                     <i className="bi bi-exclamation-circle"></i>
@@ -414,8 +445,9 @@ function AdminBookings() {
                     <div>
                         <h5>
                             <i className="bi bi-funnel"></i>
-                            Tìm kiếm và lọc
+                            {" "}Tìm kiếm và lọc
                         </h5>
+
                         <p>
                             Tìm theo mã đặt vé, trạng thái và ngày đặt.
                         </p>
@@ -425,13 +457,17 @@ function AdminBookings() {
                         type="button"
                         className="admin-bookings-clear"
                         onClick={handleClearFilters}
+                        disabled={isLoading || isRefreshing}
+                        title="Xóa tất cả điều kiện lọc"
                     >
-                        Xóa bộ lọc
+                        <i className="bi bi-x-circle"></i>
+                        <span>Xóa bộ lọc</span>
                     </button>
                 </div>
 
                 <form onSubmit={handleApplyFilters}>
                     <div className="admin-bookings-filter-grid">
+                        {/* Mã đặt vé */}
                         <div className="admin-bookings-field search">
                             <label htmlFor="bookingSearch">
                                 Mã đặt vé
@@ -439,6 +475,7 @@ function AdminBookings() {
 
                             <div className="admin-bookings-search-box">
                                 <i className="bi bi-search"></i>
+
                                 <input
                                     id="bookingSearch"
                                     type="text"
@@ -451,6 +488,7 @@ function AdminBookings() {
                             </div>
                         </div>
 
+                        {/* Trạng thái đơn */}
                         <div className="admin-bookings-field">
                             <label htmlFor="bookingStatus">
                                 Trạng thái đơn
@@ -463,7 +501,9 @@ function AdminBookings() {
                                     setSelectedStatus(event.target.value)
                                 }
                             >
-                                <option value="">Tất cả trạng thái</option>
+                                <option value="">
+                                    Tất cả trạng thái
+                                </option>
 
                                 {BOOKING_STATUS_OPTIONS.map((item) => (
                                     <option
@@ -476,6 +516,7 @@ function AdminBookings() {
                             </select>
                         </div>
 
+                        {/* Trạng thái thanh toán */}
                         <div className="admin-bookings-field">
                             <label htmlFor="bookingPayment">
                                 Trạng thái thanh toán
@@ -488,7 +529,9 @@ function AdminBookings() {
                                     setSelectedPaymentStatus(event.target.value)
                                 }
                             >
-                                <option value="">Tất cả trạng thái</option>
+                                <option value="">
+                                    Tất cả trạng thái
+                                </option>
 
                                 {PAYMENT_STATUS_OPTIONS.map((item) => (
                                     <option
@@ -501,44 +544,47 @@ function AdminBookings() {
                             </select>
                         </div>
 
+                        {/* Ngày đặt */}
                         <div className="admin-bookings-field">
                             <label htmlFor="bookingDate">
                                 Ngày đặt
                             </label>
 
-                            <input
-                                id="bookingDate"
-                                type="date"
-                                value={selectedDate}
-                                onChange={(event) =>
-                                    setSelectedDate(event.target.value)
-                                }
-                            />
+                            <div className="admin-bookings-date-box">
+                                <i className="bi bi-calendar3"></i>
+
+                                <input
+                                    id="bookingDate"
+                                    className="admin-bookings-date-input"
+                                    type="date"
+                                    value={selectedDate}
+                                    onChange={(event) =>
+                                        setSelectedDate(event.target.value)
+                                    }
+                                />
+                            </div>
                         </div>
                     </div>
 
-                    <div style={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        marginTop: "16px"
-                    }}>
+                    <div className="admin-bookings-filter-actions">
                         <button
                             type="submit"
                             className="admin-bookings-refresh"
-                            disabled={isLoading}
+                            disabled={isLoading || isRefreshing}
                         >
                             <i className="bi bi-search"></i>
-                            Áp dụng bộ lọc
+                            {" "}Áp dụng bộ lọc
                         </button>
                     </div>
                 </form>
             </section>
 
-            {/* Danh sách */}
+            {/* Danh sách đặt vé */}
             <section className="admin-bookings-list">
                 <div className="admin-bookings-list-heading">
                     <div>
                         <h5>Danh sách đơn đặt vé</h5>
+
                         <p>
                             Hiển thị {bookings.length} đơn đặt vé từ Backend.
                         </p>
@@ -576,9 +622,11 @@ function AdminBookings() {
                                                 <strong>
                                                     {booking.fullName || "Chưa cập nhật"}
                                                 </strong>
+
                                                 <span>
                                                     {booking.username || "—"}
                                                 </span>
+
                                                 <small>
                                                     {booking.email || "—"}
                                                 </small>
@@ -604,9 +652,11 @@ function AdminBookings() {
                                         </td>
 
                                         <td>
-                                            <span className={`admin-booking-status ${getPaymentStatusClass(
-                                                booking.paymentStatus
-                                            )}`}>
+                                            <span
+                                                className={`admin-booking-status ${getPaymentStatusClass(
+                                                    booking.paymentStatus
+                                                )}`}
+                                            >
                                                 {getPaymentStatusLabel(
                                                     booking.paymentStatus
                                                 )}
@@ -614,9 +664,11 @@ function AdminBookings() {
                                         </td>
 
                                         <td>
-                                            <span className={`admin-booking-status ${getBookingStatusClass(
-                                                booking.bookingStatus
-                                            )}`}>
+                                            <span
+                                                className={`admin-booking-status ${getBookingStatusClass(
+                                                    booking.bookingStatus
+                                                )}`}
+                                            >
                                                 {getBookingStatusLabel(
                                                     booking.bookingStatus
                                                 )}
@@ -629,6 +681,7 @@ function AdminBookings() {
                                                     type="button"
                                                     className="view"
                                                     title="Xem chi tiết"
+                                                    aria-label={`Xem đơn ${booking.bookingCode}`}
                                                     onClick={() =>
                                                         handleViewDetail(
                                                             booking.bookingId
@@ -674,7 +727,7 @@ function AdminBookings() {
                 </div>
             )}
 
-            {/* Lỗi chi tiết */}
+            {/* Lỗi tải chi tiết */}
             {detailError && !isDetailLoading && (
                 <div className="admin-booking-modal-overlay">
                     <div className="admin-booking-modal">
@@ -682,9 +735,11 @@ function AdminBookings() {
                             <div>
                                 <h4>Không thể tải chi tiết</h4>
                             </div>
+
                             <button
                                 type="button"
                                 onClick={handleCloseDetail}
+                                aria-label="Đóng"
                             >
                                 <i className="bi bi-x-lg"></i>
                             </button>
@@ -707,7 +762,7 @@ function AdminBookings() {
                 </div>
             )}
 
-            {/* Modal chi tiết */}
+            {/* Modal chi tiết đơn đặt vé */}
             {selectedBooking && (
                 <div
                     className="admin-booking-modal-overlay"
@@ -718,6 +773,7 @@ function AdminBookings() {
                     }}
                 >
                     <div className="admin-booking-modal">
+                        {/* Header */}
                         <div className="admin-booking-modal-header">
                             <div>
                                 <h4>Chi tiết đơn đặt vé</h4>
@@ -734,23 +790,25 @@ function AdminBookings() {
                         </div>
 
                         <div className="admin-booking-modal-body">
-                            {/* Trạng thái */}
+                            {/* Trạng thái đơn */}
                             <div className="admin-booking-detail-status">
                                 <span>
                                     Ngày đặt:{" "}
                                     {formatDateTime(selectedBooking.bookingDate)}
                                 </span>
 
-                                <span className={`admin-booking-status ${getBookingStatusClass(
-                                    selectedBooking.bookingStatus
-                                )}`}>
+                                <span
+                                    className={`admin-booking-status ${getBookingStatusClass(
+                                        selectedBooking.bookingStatus
+                                    )}`}
+                                >
                                     {getBookingStatusLabel(
                                         selectedBooking.bookingStatus
                                     )}
                                 </span>
                             </div>
 
-                            {/* Khách hàng */}
+                            {/* Thông tin khách hàng */}
                             <section className="admin-booking-detail-section">
                                 <h5>Thông tin khách hàng</h5>
 
@@ -785,67 +843,68 @@ function AdminBookings() {
                                 </div>
                             </section>
 
-                            {/* Ghế và suất chiếu */}
+                            {/* Vé và suất chiếu */}
                             <section className="admin-booking-detail-section">
                                 <h5>Thông tin vé và suất chiếu</h5>
 
                                 {(selectedBooking.seats || []).length > 0 ? (
-                                    <>
-                                        {(selectedBooking.seats || []).map((seat) => (
-                                            <div
-                                                className="admin-booking-detail-items"
-                                                key={seat.bookingSeatId}
-                                            >
-                                                <div>
-                                                    <span>
-                                                        Ghế {seat.seatRow}
-                                                        {seat.seatNumber}
-                                                        {" · "}
-                                                        {seat.seatTypeName}
-                                                    </span>
-                                                    <strong>
-                                                        {formatPrice(seat.ticketPrice)}
-                                                    </strong>
-                                                </div>
+                                    selectedBooking.seats.map((seat) => (
+                                        <div
+                                            className="admin-booking-detail-items"
+                                            key={seat.bookingSeatId}
+                                        >
+                                            <div>
+                                                <span>
+                                                    Ghế {seat.seatRow}
+                                                    {seat.seatNumber}
+                                                    {" · "}
+                                                    {seat.seatTypeName}
+                                                </span>
 
-                                                <div>
-                                                    <span>
-                                                        {seat.movieTitle || "—"}
-                                                        {" · "}
-                                                        {seat.movieVersion || "—"}
-                                                    </span>
-                                                </div>
-
-                                                <div>
-                                                    <span>
-                                                        {seat.cinemaName || "—"}
-                                                        {" · "}
-                                                        {seat.roomName || "—"}
-                                                    </span>
-                                                </div>
-
-                                                <div>
-                                                    <span>
-                                                        {formatDateTime(seat.startTime)}
-                                                        {" – "}
-                                                        {formatDateTime(seat.endTime)}
-                                                    </span>
-                                                </div>
-
-                                                {seat.ticket && (
-                                                    <div>
-                                                        <span>
-                                                            Mã vé: {seat.ticket.ticketCode}
-                                                            {" · "}
-                                                            {seat.ticket.ticketStatus}
-                                                        </span>
-                                                    </div>
-                                                )}
+                                                <strong>
+                                                    {formatPrice(seat.ticketPrice)}
+                                                </strong>
                                             </div>
-                                        ))}
-                                    </>
+
+                                            <div>
+                                                <span>
+                                                    {seat.movieTitle || "—"}
+                                                    {" · "}
+                                                    {seat.movieVersion || "—"}
+                                                </span>
+                                            </div>
+
+                                            <div>
+                                                <span>
+                                                    {seat.cinemaName || "—"}
+                                                    {" · "}
+                                                    {seat.roomName || "—"}
+                                                </span>
+                                            </div>
+
+                                            <div>
+                                                <span>
+                                                    {formatDateTime(seat.startTime)}
+                                                    {" – "}
+                                                    {formatDateTime(seat.endTime)}
+                                                </span>
+                                            </div>
+
+                                            {seat.ticket && (
+                                                <div>
+                                                    <span>
+                                                        Mã vé: {seat.ticket.ticketCode}
+                                                        {" · "}
+                                                        {seat.ticket.ticketStatus}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
                                 ) : (
-                                    <p>Đơn đặt vé chưa có thông tin ghế.</p>
+                                    <p>
+                                        Đơn đặt vé chưa có thông tin ghế.
+                                    </p>
                                 )}
                             </section>
 
@@ -854,7 +913,7 @@ function AdminBookings() {
                                 <h5>Sản phẩm và combo</h5>
 
                                 {(selectedBooking.products || []).length > 0 ? (
-                                    (selectedBooking.products || []).map((item) => (
+                                    selectedBooking.products.map((item) => (
                                         <div
                                             className="admin-booking-detail-items"
                                             key={item.bookingProductId}
@@ -865,6 +924,7 @@ function AdminBookings() {
                                                     {" × "}
                                                     {item.quantity}
                                                 </span>
+
                                                 <strong>
                                                     {formatPrice(item.totalPrice)}
                                                 </strong>
@@ -872,7 +932,9 @@ function AdminBookings() {
                                         </div>
                                     ))
                                 ) : (
-                                    <p>Đơn đặt vé không có sản phẩm hoặc combo.</p>
+                                    <p>
+                                        Đơn đặt vé không có sản phẩm hoặc combo.
+                                    </p>
                                 )}
                             </section>
 
@@ -881,7 +943,7 @@ function AdminBookings() {
                                 <h5>Khuyến mãi</h5>
 
                                 {(selectedBooking.promotions || []).length > 0 ? (
-                                    (selectedBooking.promotions || []).map((item) => (
+                                    selectedBooking.promotions.map((item) => (
                                         <div
                                             className="admin-booking-detail-items"
                                             key={item.bookingPromotionId}
@@ -892,6 +954,7 @@ function AdminBookings() {
                                                     {" · "}
                                                     {item.promotionCode}
                                                 </span>
+
                                                 <strong>
                                                     -{formatPrice(item.discountAmount)}
                                                 </strong>
@@ -899,16 +962,18 @@ function AdminBookings() {
                                         </div>
                                     ))
                                 ) : (
-                                    <p>Đơn đặt vé không áp dụng khuyến mãi.</p>
+                                    <p>
+                                        Đơn đặt vé không áp dụng khuyến mãi.
+                                    </p>
                                 )}
                             </section>
 
-                            {/* Thanh toán */}
+                            {/* Lịch sử thanh toán */}
                             <section className="admin-booking-detail-section">
                                 <h5>Lịch sử thanh toán</h5>
 
                                 {(selectedBooking.payments || []).length > 0 ? (
-                                    (selectedBooking.payments || []).map((payment) => (
+                                    selectedBooking.payments.map((payment) => (
                                         <div
                                             className="admin-booking-detail-items"
                                             key={payment.paymentId}
@@ -917,6 +982,7 @@ function AdminBookings() {
                                                 <span>
                                                     {payment.paymentCode}
                                                 </span>
+
                                                 <strong>
                                                     {formatPrice(payment.amount)}
                                                 </strong>
@@ -928,6 +994,7 @@ function AdminBookings() {
                                                     {" · "}
                                                     {payment.paymentProvider || "—"}
                                                 </span>
+
                                                 <strong>
                                                     {payment.paymentStatus}
                                                 </strong>
@@ -962,7 +1029,7 @@ function AdminBookings() {
                                 )}
                             </section>
 
-                            {/* Tổng tiền */}
+                            {/* Tổng kết đơn */}
                             <section className="admin-booking-detail-section">
                                 <h5>Tổng kết đơn đặt vé</h5>
 
@@ -997,7 +1064,7 @@ function AdminBookings() {
                                 </div>
                             </section>
 
-                            {/* Thông tin trạng thái */}
+                            {/* Thông tin hệ thống */}
                             <section className="admin-booking-detail-section">
                                 <h5>Thông tin hệ thống</h5>
 
@@ -1035,6 +1102,7 @@ function AdminBookings() {
                             </section>
                         </div>
 
+                        {/* Footer */}
                         <div className="admin-booking-modal-footer">
                             <button
                                 type="button"
