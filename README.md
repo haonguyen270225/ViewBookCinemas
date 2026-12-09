@@ -8,7 +8,7 @@
 
 <p align="center">
   <!-- Project Logo -->
-  <img src="docs/Images/logo.png" alt="ViewBookCinemas Logo" width="220"/>
+  <img src="frontend/src/assets/images/ViewBookCinemas_Logo.png" alt="ViewBookCinemas Logo" width="220"/>
 </p>
 
 <p align="center">
@@ -422,13 +422,13 @@ The following checklist tracks the development progress of ViewBookCinemas.
 
 ### Development Progress
 
-- [ ] **UI/UX Design**
-- [ ] **Frontend Development**
-- [ ] **Backend Development**
-- [ ] **Database Design**
-- [ ] **Authentication & Authorization**
-- [ ] **Movie Management**
-- [ ] **Showtime Management**
+- [X] **UI/UX Design**
+- [X] **Frontend Development**
+- [X] **Backend Development**
+- [X] **Database Design**
+- [X] **Authentication & Authorization**
+- [X] **Movie Management**
+- [X] **Showtime Management**
 - [ ] **Booking System**
 - [ ] **Payment Integration**
 - [ ] **Testing**
