@@ -11,16 +11,16 @@ namespace ViewBookCinemas.API.Models.Entities
         public int ComboId { get; set; }
 
         [Required]
-        [StringLength(150)]
+        [StringLength(300)]
         public string ComboName { get; set; } = string.Empty;
 
-        [StringLength(500)]
+        [StringLength(1000)]
         public string? Description { get; set; }
 
         [Column(TypeName = "decimal(10,2)")]
         public decimal Price { get; set; }
 
-        [StringLength(500)]
+        [StringLength(1000)]
         public string? ImageUrl { get; set; }
 
         [Required]
