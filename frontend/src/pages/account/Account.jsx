@@ -22,13 +22,21 @@ const getProfileData = (user) => ({
     phoneNumber: user?.phoneNumber || "",
     dateOfBirth: user?.dateOfBirth || "",
     gender: user?.gender || "",
-    avatarUrl: user?.avatarUrl || ""
+    avatarUrl: user?.avatarUrl || "",
+    address: user?.address || ""
 });
+
+const initialPasswordData = {
+    oldPassword: "",
+    newPassword: "",
+    confirmPassword: ""
+};
 
 function Account() {
     const {
         user,
         isAuthenticated,
+        refreshAccountProfile,
         updateProfile,
         updatePassword,
         showNotification
@@ -42,16 +50,49 @@ function Account() {
 
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoadingProfile, setIsLoadingProfile] = useState(true);
 
-    const [passwordData, setPasswordData] = useState({
-        oldPassword: "",
-        newPassword: "",
-        confirmPassword: ""
-    });
+    const [passwordData, setPasswordData] = useState(
+        initialPasswordData
+    );
 
     const [isChangingPassword, setIsChangingPassword] = useState(false);
 
-    // Đồng bộ thông tin người dùng sau khi cập nhật.
+    // Tải hồ sơ mới nhất từ Backend khi mở trang.
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadProfile = async () => {
+            try {
+                const profile = await refreshAccountProfile();
+
+                if (isMounted) {
+                    setProfileData(getProfileData(profile));
+                }
+            } catch (error) {
+                if (isMounted) {
+                    showNotification(
+                        error.message || "Không thể tải thông tin tài khoản.",
+                        "error"
+                    );
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingProfile(false);
+                }
+            }
+        };
+
+        if (isAuthenticated) {
+            loadProfile();
+        }
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    // Đồng bộ hồ sơ khi thông tin user thay đổi.
     useEffect(() => {
         if (user) {
             setProfileData(getProfileData(user));
@@ -76,7 +117,7 @@ function Account() {
         setIsEditing(false);
     };
 
-    const handleSaveProfile = (event) => {
+    const handleSaveProfile = async (event) => {
         event.preventDefault();
 
         if (!profileData.fullName.trim()) {
@@ -89,18 +130,29 @@ function Account() {
             return;
         }
 
+        // Backend hiện chưa có API upload ảnh.
+        if (profileData.avatarUrl?.startsWith("data:image/")) {
+            showNotification(
+                "Chức năng lưu ảnh đại diện chưa được tích hợp. Vui lòng sử dụng ảnh đại diện hiện tại.",
+                "error"
+            );
+            return;
+        }
+
         try {
             setIsSaving(true);
 
-            updateProfile({
+            const updatedProfile = await updateProfile({
                 fullName: profileData.fullName,
                 email: profileData.email,
                 phoneNumber: profileData.phoneNumber,
                 dateOfBirth: profileData.dateOfBirth,
                 gender: profileData.gender,
-                avatarUrl: profileData.avatarUrl
+                avatarUrl: profileData.avatarUrl,
+                address: profileData.address
             });
 
+            setProfileData(getProfileData(updatedProfile));
             setIsEditing(false);
 
             showNotification(
@@ -126,11 +178,14 @@ function Account() {
         }));
     };
 
-    const handleChangePassword = (event) => {
+    const handleChangePassword = async (event) => {
         event.preventDefault();
 
         if (!passwordData.oldPassword) {
-            showNotification("Vui lòng nhập mật khẩu hiện tại.", "error");
+            showNotification(
+                "Vui lòng nhập mật khẩu hiện tại.",
+                "error"
+            );
             return;
         }
 
@@ -142,7 +197,10 @@ function Account() {
             return;
         }
 
-        if (passwordData.newPassword !== passwordData.confirmPassword) {
+        if (
+            passwordData.newPassword !==
+            passwordData.confirmPassword
+        ) {
             showNotification(
                 "Mật khẩu xác nhận không khớp.",
                 "error"
@@ -153,18 +211,18 @@ function Account() {
         try {
             setIsChangingPassword(true);
 
-            updatePassword(
+            const result = await updatePassword(
                 passwordData.oldPassword,
-                passwordData.newPassword
+                passwordData.newPassword,
+                passwordData.confirmPassword
             );
 
-            setPasswordData({
-                oldPassword: "",
-                newPassword: "",
-                confirmPassword: ""
-            });
+            setPasswordData(initialPasswordData);
 
-            showNotification("Đổi mật khẩu thành công!", "success");
+            showNotification(
+                result?.message || "Đổi mật khẩu thành công!",
+                "success"
+            );
         } catch (error) {
             showNotification(
                 error.message || "Không thể đổi mật khẩu.",
@@ -175,7 +233,34 @@ function Account() {
         }
     };
 
+    const handleTabChange = (tab) => {
+        setActiveTab(tab);
+        setIsEditing(false);
+        setProfileData(getProfileData(user));
+    };
+
     const renderAccountContent = () => {
+        if (isLoadingProfile) {
+            return (
+                <div className="account-content">
+                    <div className="text-center py-5">
+                        <div
+                            className="spinner-border text-danger"
+                            role="status"
+                        >
+                            <span className="visually-hidden">
+                                Đang tải...
+                            </span>
+                        </div>
+
+                        <p className="mt-3">
+                            Đang tải thông tin tài khoản...
+                        </p>
+                    </div>
+                </div>
+            );
+        }
+
         switch (activeTab) {
             case "profile":
                 return (
@@ -235,11 +320,7 @@ function Account() {
                             <AccountSidebar
                                 user={user}
                                 activeTab={activeTab}
-                                onTabChange={(tab) => {
-                                    setActiveTab(tab);
-                                    setIsEditing(false);
-                                    setProfileData(getProfileData(user));
-                                }}
+                                onTabChange={handleTabChange}
                             />
                         </div>
 

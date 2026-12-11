@@ -5,35 +5,31 @@ import {
     useState
 } from "react";
 
-//========================= Import Auth Services ========================
-
 import {
     getCurrentUser,
     loginUser,
     logoutUser,
-    registerUser,
-    updateUserProfile,
-    changePassword
+    registerUser
 } from "../services/authService";
 
-const AuthContext = createContext(null);
+import {
+    getAccountProfile,
+    updateAccountProfile,
+    updateAccountPassword
+} from "../services/accountService";
 
-//========================= Auth Provider ========================
+const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(() => getCurrentUser());
     const [notification, setNotification] = useState(null);
 
-    //========================= Đăng ký ========================
-
+    // Đăng ký
     const register = async (formData) => {
-        const registeredUser = await registerUser(formData);
-
-        return registeredUser;
+        return await registerUser(formData);
     };
 
-    //========================= Đăng nhập ========================
-
+    // Đăng nhập
     const login = async (account, password, rememberMe = false) => {
         const loggedInUser = await loginUser(
             account,
@@ -46,31 +42,52 @@ export function AuthProvider({ children }) {
         return loggedInUser;
     };
 
-    //========================= Đăng xuất ========================
-
+    // Đăng xuất
     const logout = () => {
         logoutUser();
         setUser(null);
     };
 
-    //========================= Cập nhật thông tin cá nhân ========================
+    // Tải hồ sơ mới nhất từ Backend.
+    const refreshAccountProfile = async () => {
+        const profile = await getAccountProfile();
 
-    const updateProfile = (formData) => {
-        const updatedUser = updateUserProfile(formData);
+        setUser(previousUser => ({
+            ...previousUser,
+            ...profile,
+            role: profile.roleName || previousUser?.role || ""
+        }));
 
-        setUser(updatedUser);
-
-        return updatedUser;
+        return profile;
     };
 
-    //========================= Đổi mật khẩu ========================
+    // Cập nhật hồ sơ qua Backend.
+    const updateProfile = async (formData) => {
+        const updatedProfile = await updateAccountProfile(formData);
 
-    const updatePassword = (oldPassword, newPassword) => {
-        return changePassword(oldPassword, newPassword);
+        setUser(previousUser => ({
+            ...previousUser,
+            ...updatedProfile,
+            role: updatedProfile.roleName || previousUser?.role || ""
+        }));
+
+        return updatedProfile;
     };
 
-    //========================= Thông báo ========================
+    // Đổi mật khẩu qua Backend.
+    const updatePassword = async (
+        currentPassword,
+        newPassword,
+        confirmPassword
+    ) => {
+        return await updateAccountPassword(
+            currentPassword,
+            newPassword,
+            confirmPassword
+        );
+    };
 
+    // Thông báo
     const showNotification = (message, type = "success") => {
         setNotification({
             message,
@@ -82,14 +99,13 @@ export function AuthProvider({ children }) {
         setNotification(null);
     };
 
-    //========================= Context Value ========================
-
     const value = {
         user,
         isAuthenticated: Boolean(user),
         register,
         login,
         logout,
+        refreshAccountProfile,
         updateProfile,
         updatePassword,
         notification,
@@ -103,8 +119,6 @@ export function AuthProvider({ children }) {
         </AuthContext.Provider>
     );
 }
-
-//========================= Custom Hook ========================
 
 export function useAuth() {
     const context = useContext(AuthContext);

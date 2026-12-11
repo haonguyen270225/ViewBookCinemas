@@ -68,6 +68,9 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 // Customer services
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 
+// Account services
+builder.Services.AddScoped<IAccountService, AccountService>();
+
 // Product Category services
 builder.Services.AddScoped<IProductCategoryService, ProductCategoryService>();
 

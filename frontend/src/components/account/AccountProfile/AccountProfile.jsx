@@ -1,9 +1,8 @@
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import "./AccountProfile.css";
 
 const DEFAULT_AVATAR = "https://placehold.co/300x300?text=User";
-const MAX_FILE_SIZE = 2 * 1024 * 1024;
 
 function AccountProfile({
     profileData,
@@ -14,57 +13,7 @@ function AccountProfile({
     onCancel,
     onSave
 }) {
-    const fileInputRef = useRef(null);
     const [isAvatarPreviewOpen, setIsAvatarPreviewOpen] = useState(false);
-
-    const handleSelectAvatar = (event) => {
-        const file = event.target.files?.[0];
-
-        if (!file) return;
-
-        if (!file.type.startsWith("image/")) {
-            alert("Vui lòng chọn một tệp hình ảnh hợp lệ.");
-            event.target.value = "";
-            return;
-        }
-
-        if (file.size > MAX_FILE_SIZE) {
-            alert("Ảnh đại diện không được vượt quá 2MB.");
-            event.target.value = "";
-            return;
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = () => {
-            onProfileChange({
-                target: {
-                    name: "avatarUrl",
-                    value: reader.result
-                }
-            });
-        };
-
-        reader.onerror = () => {
-            alert("Không thể đọc tệp ảnh. Vui lòng thử lại.");
-        };
-
-        reader.readAsDataURL(file);
-        event.target.value = "";
-    };
-
-    const handleRemoveAvatar = () => {
-        onProfileChange({
-            target: {
-                name: "avatarUrl",
-                value: ""
-            }
-        });
-
-        if (fileInputRef.current) {
-            fileInputRef.current.value = "";
-        }
-    };
 
     const avatarSrc = profileData.avatarUrl || DEFAULT_AVATAR;
 
@@ -96,7 +45,7 @@ function AccountProfile({
             </div>
 
             <form onSubmit={onSave}>
-                {/* Avatar */}
+                {/* Ảnh đại diện */}
 
                 <div className="account-profile-avatar-section">
                     <div className="account-profile-avatar-wrapper">
@@ -124,42 +73,18 @@ function AccountProfile({
                         <strong>Ảnh đại diện</strong>
 
                         <span>
-                            Ảnh JPG, PNG hoặc WEBP. Dung lượng tối đa 2MB.
+                            {profileData.avatarUrl
+                                ? "Ảnh đại diện hiện tại của tài khoản."
+                                : "Tài khoản chưa có ảnh đại diện."}
                         </span>
 
                         {isEditing && (
-                            <div className="account-profile-avatar-actions">
-                                <button
-                                    type="button"
-                                    className="account-avatar-upload"
-                                    onClick={() =>
-                                        fileInputRef.current?.click()
-                                    }
-                                >
-                                    <i className="bi bi-upload"></i>
-                                    Chọn ảnh từ máy
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="account-avatar-remove"
-                                    onClick={handleRemoveAvatar}
-                                    disabled={!profileData.avatarUrl}
-                                >
-                                    <i className="bi bi-trash3"></i>
-                                    Xóa ảnh
-                                </button>
-                            </div>
+                            <span className="account-profile-note">
+                                Chức năng tải ảnh đại diện sẽ được tích hợp
+                                sau khi hoàn thiện API lưu trữ ảnh.
+                            </span>
                         )}
                     </div>
-
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        hidden
-                        onChange={handleSelectAvatar}
-                    />
                 </div>
 
                 {/* Thông tin cơ bản */}
@@ -176,7 +101,7 @@ function AccountProfile({
                             className="form-control account-input"
                             value={profileData.fullName}
                             onChange={onProfileChange}
-                            disabled={!isEditing}
+                            disabled={!isEditing || isSaving}
                             maxLength={100}
                             required
                         />
@@ -200,7 +125,9 @@ function AccountProfile({
                     </div>
 
                     <div className="col-md-6">
-                        <label className="form-label">Email</label>
+                        <label className="form-label">
+                            Email
+                        </label>
 
                         <input
                             type="email"
@@ -208,7 +135,7 @@ function AccountProfile({
                             className="form-control account-input"
                             value={profileData.email}
                             onChange={onProfileChange}
-                            disabled={!isEditing}
+                            disabled={!isEditing || isSaving}
                             maxLength={150}
                             required
                         />
@@ -225,7 +152,7 @@ function AccountProfile({
                             className="form-control account-input"
                             value={profileData.phoneNumber}
                             onChange={onProfileChange}
-                            disabled={!isEditing}
+                            disabled={!isEditing || isSaving}
                             maxLength={15}
                             placeholder="Nhập số điện thoại"
                         />
@@ -242,7 +169,7 @@ function AccountProfile({
                             className="form-control account-input"
                             value={profileData.dateOfBirth}
                             onChange={onProfileChange}
-                            disabled={!isEditing}
+                            disabled={!isEditing || isSaving}
                             max={new Date().toISOString().split("T")[0]}
                         />
                     </div>
@@ -257,13 +184,33 @@ function AccountProfile({
                             className="form-select account-input"
                             value={profileData.gender}
                             onChange={onProfileChange}
-                            disabled={!isEditing}
+                            disabled={!isEditing || isSaving}
                         >
-                            <option value="">Chưa cập nhật</option>
+                            <option value="">
+                                Chưa cập nhật
+                            </option>
+
                             <option value="Male">Nam</option>
                             <option value="Female">Nữ</option>
                             <option value="Other">Khác</option>
                         </select>
+                    </div>
+
+                    <div className="col-12">
+                        <label className="form-label">
+                            Địa chỉ
+                        </label>
+
+                        <input
+                            type="text"
+                            name="address"
+                            className="form-control account-input"
+                            value={profileData.address}
+                            onChange={onProfileChange}
+                            disabled={!isEditing || isSaving}
+                            maxLength={500}
+                            placeholder="Nhập địa chỉ của bạn"
+                        />
                     </div>
                 </div>
 
@@ -283,7 +230,9 @@ function AccountProfile({
                             className="account-profile-save"
                             disabled={isSaving}
                         >
-                            {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
+                            {isSaving
+                                ? "Đang lưu..."
+                                : "Lưu thay đổi"}
                         </button>
                     </div>
                 )}
