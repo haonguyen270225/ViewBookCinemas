@@ -77,6 +77,9 @@ builder.Services.AddScoped<IProductService, ProductService>();
 // Combo services
 builder.Services.AddScoped<IComboService, ComboService>();
 
+// Promotion services
+builder.Services.AddScoped<IPromotionService, PromotionService>();
+
 // JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException(
