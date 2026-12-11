@@ -1,4 +1,3 @@
-
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -74,6 +73,9 @@ builder.Services.AddScoped<IProductCategoryService, ProductCategoryService>();
 
 // Product services
 builder.Services.AddScoped<IProductService, ProductService>();
+
+// Combo services
+builder.Services.AddScoped<IComboService, ComboService>();
 
 // JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]

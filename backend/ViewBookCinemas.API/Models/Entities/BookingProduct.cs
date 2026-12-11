@@ -1,5 +1,4 @@
-﻿
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ViewBookCinemas.API.Models.Entities
@@ -36,5 +35,7 @@ namespace ViewBookCinemas.API.Models.Entities
         public DateTime CreatedAt { get; set; }
 
         public Product? Product { get; set; }
+
+        public Combo? Combo { get; set; }
     }
 }
