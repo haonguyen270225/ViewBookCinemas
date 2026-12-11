@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
     getTickets,
+    getTicketStatistics,
     updateTicketStatus
 } from "../../../services/ticketService.js";
 
@@ -43,10 +44,20 @@ const getStatusClass = (status) => {
     return "unused";
 };
 
+const EMPTY_STATISTICS = {
+    total: 0,
+    unused: 0,
+    used: 0,
+    cancelled: 0
+};
+
 function AdminTickets() {
     const [tickets, setTickets] = useState([]);
+    const [statistics, setStatistics] = useState(EMPTY_STATISTICS);
+
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
+
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [updatingId, setUpdatingId] = useState(null);
 
@@ -55,24 +66,43 @@ function AdminTickets() {
     const [selectedCinema, setSelectedCinema] = useState("Tất cả");
     const [selectedDate, setSelectedDate] = useState("");
 
-    // Tải danh sách vé
+    //====================================================
+    // Tải danh sách vé và thống kê từ Backend
+    //====================================================
+
     const loadTickets = async () => {
         try {
             setIsLoading(true);
             setError("");
 
-            const data = await getTickets();
+            const [ticketData, statisticsData] = await Promise.all([
+                getTickets(),
+                getTicketStatistics()
+            ]);
 
-            const sortedTickets = [...data].sort(
+            const sortedTickets = [...ticketData].sort(
                 (a, b) =>
                     new Date(b.issuedAt).getTime() -
                     new Date(a.issuedAt).getTime()
             );
 
             setTickets(sortedTickets);
+            setStatistics(statisticsData);
+
+            // Đồng bộ vé đang mở trong modal.
+            setSelectedTicket((current) => {
+                if (!current) return null;
+
+                return sortedTickets.find(
+                    (ticket) => ticket.ticketId === current.ticketId
+                ) || null;
+            });
         } catch (err) {
-            console.error("Không thể tải danh sách vé:", err);
-            setError(err.message || "Không thể tải danh sách vé.");
+            console.error("Không thể tải dữ liệu vé:", err);
+
+            setError(
+                err.message || "Không thể tải dữ liệu vé."
+            );
         } finally {
             setIsLoading(false);
         }
@@ -82,7 +112,10 @@ function AdminTickets() {
         loadTickets();
     }, []);
 
+    //====================================================
     // Danh sách rạp dùng cho bộ lọc
+    //====================================================
+
     const cinemaOptions = useMemo(() => {
         const uniqueCinemas = new Map();
 
@@ -98,21 +131,10 @@ function AdminTickets() {
         return [...uniqueCinemas.values()];
     }, [tickets]);
 
-    // Thống kê vé
-    const statistics = useMemo(() => ({
-        total: tickets.length,
-        unused: tickets.filter(
-            (ticket) => ticket.ticketStatus === "Unused"
-        ).length,
-        used: tickets.filter(
-            (ticket) => ticket.ticketStatus === "Used"
-        ).length,
-        cancelled: tickets.filter(
-            (ticket) => ticket.ticketStatus === "Cancelled"
-        ).length
-    }), [tickets]);
+    //====================================================
+    // Tìm kiếm và lọc vé
+    //====================================================
 
-    // Tìm kiếm và lọc
     const filteredTickets = useMemo(() => {
         const keyword = searchTerm.trim().toLocaleLowerCase("vi");
 
@@ -159,7 +181,10 @@ function AdminTickets() {
         selectedDate
     ]);
 
+    //====================================================
     // Xóa bộ lọc
+    //====================================================
+
     const handleClearFilters = () => {
         setSearchTerm("");
         setSelectedStatus("Tất cả");
@@ -167,7 +192,10 @@ function AdminTickets() {
         setSelectedDate("");
     };
 
-    // Đánh dấu vé đã sử dụng
+    //====================================================
+    // Check-in vé
+    //====================================================
+
     const handleMarkAsUsed = async (ticket) => {
         if (ticket.ticketStatus !== "Unused") {
             alert("Chỉ có thể sử dụng vé đang ở trạng thái Chưa sử dụng.");
@@ -188,6 +216,7 @@ function AdminTickets() {
                 "Used"
             );
 
+            // Cập nhật dữ liệu danh sách.
             setTickets((current) =>
                 current.map((item) =>
                     item.ticketId === updatedTicket.ticketId
@@ -196,18 +225,33 @@ function AdminTickets() {
                 )
             );
 
+            // Cập nhật dữ liệu modal nếu đang mở.
             setSelectedTicket((current) =>
                 current?.ticketId === updatedTicket.ticketId
                     ? updatedTicket
                     : current
             );
+
+            // Lấy thống kê mới nhất từ Backend.
+            const latestStatistics = await getTicketStatistics();
+
+            setStatistics(latestStatistics);
+
+            alert("Xác nhận sử dụng vé thành công!");
         } catch (err) {
             console.error("Không thể cập nhật trạng thái vé:", err);
-            alert(err.message || "Không thể cập nhật trạng thái vé.");
+
+            alert(
+                err.message || "Không thể cập nhật trạng thái vé."
+            );
         } finally {
             setUpdatingId(null);
         }
     };
+
+    //====================================================
+    // Loading
+    //====================================================
 
     if (isLoading) {
         return (
@@ -220,6 +264,10 @@ function AdminTickets() {
         );
     }
 
+    //====================================================
+    // Error
+    //====================================================
+
     if (error) {
         return (
             <div className="admin-tickets">
@@ -227,6 +275,7 @@ function AdminTickets() {
                     <i className="bi bi-exclamation-circle"></i>
                     <h5>Không thể tải dữ liệu</h5>
                     <p>{error}</p>
+
                     <button type="button" onClick={loadTickets}>
                         Thử tải lại
                     </button>
@@ -235,9 +284,15 @@ function AdminTickets() {
         );
     }
 
+    //====================================================
+    // Render
+    //====================================================
+
     return (
         <div className="admin-tickets">
+
             {/* Tiêu đề */}
+
             <div className="admin-page-intro admin-tickets-intro">
                 <div>
                     <h3>Quản lý vé xem phim</h3>
@@ -258,11 +313,14 @@ function AdminTickets() {
             </div>
 
             {/* Thống kê */}
+
             <div className="admin-tickets-statistics">
+
                 <div className="admin-ticket-stat-card">
                     <div className="admin-ticket-stat-icon blue">
                         <i className="bi bi-ticket-perforated"></i>
                     </div>
+
                     <div>
                         <span>Tổng số vé</span>
                         <strong>{statistics.total}</strong>
@@ -273,6 +331,7 @@ function AdminTickets() {
                     <div className="admin-ticket-stat-icon orange">
                         <i className="bi bi-ticket"></i>
                     </div>
+
                     <div>
                         <span>Chưa sử dụng</span>
                         <strong>{statistics.unused}</strong>
@@ -283,6 +342,7 @@ function AdminTickets() {
                     <div className="admin-ticket-stat-icon green">
                         <i className="bi bi-check-circle"></i>
                     </div>
+
                     <div>
                         <span>Đã sử dụng</span>
                         <strong>{statistics.used}</strong>
@@ -293,21 +353,26 @@ function AdminTickets() {
                     <div className="admin-ticket-stat-icon red">
                         <i className="bi bi-x-circle"></i>
                     </div>
+
                     <div>
                         <span>Đã hủy</span>
                         <strong>{statistics.cancelled}</strong>
                     </div>
                 </div>
+
             </div>
 
             {/* Bộ lọc */}
+
             <section className="admin-tickets-filter">
+
                 <div className="admin-tickets-filter-heading">
                     <div>
                         <h5>
                             <i className="bi bi-funnel"></i>
                             Tìm kiếm và lọc
                         </h5>
+
                         <p>
                             Tìm theo mã vé, mã đơn, phim, rạp hoặc số ghế.
                         </p>
@@ -323,10 +388,13 @@ function AdminTickets() {
                 </div>
 
                 <div className="admin-tickets-filter-grid">
+
                     <div className="admin-tickets-field search">
                         <label htmlFor="ticketSearch">Từ khóa</label>
+
                         <div className="admin-tickets-search-box">
                             <i className="bi bi-search"></i>
+
                             <input
                                 id="ticketSearch"
                                 type="text"
@@ -341,6 +409,7 @@ function AdminTickets() {
 
                     <div className="admin-tickets-field">
                         <label htmlFor="ticketStatus">Trạng thái vé</label>
+
                         <select
                             id="ticketStatus"
                             value={selectedStatus}
@@ -349,6 +418,7 @@ function AdminTickets() {
                             }
                         >
                             <option value="Tất cả">Tất cả trạng thái</option>
+
                             {STATUS_OPTIONS.map((item) => (
                                 <option key={item.value} value={item.value}>
                                     {item.label}
@@ -359,6 +429,7 @@ function AdminTickets() {
 
                     <div className="admin-tickets-field">
                         <label htmlFor="ticketCinema">Rạp chiếu</label>
+
                         <select
                             id="ticketCinema"
                             value={selectedCinema}
@@ -367,6 +438,7 @@ function AdminTickets() {
                             }
                         >
                             <option value="Tất cả">Tất cả rạp</option>
+
                             {cinemaOptions.map((cinema) => (
                                 <option
                                     key={cinema.cinemaId}
@@ -380,6 +452,7 @@ function AdminTickets() {
 
                     <div className="admin-tickets-field">
                         <label htmlFor="ticketDate">Ngày chiếu</label>
+
                         <input
                             id="ticketDate"
                             type="date"
@@ -389,14 +462,18 @@ function AdminTickets() {
                             }
                         />
                     </div>
+
                 </div>
             </section>
 
             {/* Danh sách vé */}
+
             <section className="admin-tickets-list">
+
                 <div className="admin-tickets-list-heading">
                     <div>
                         <h5>Danh sách vé xem phim</h5>
+
                         <p>
                             Hiển thị {filteredTickets.length} / {tickets.length} vé
                         </p>
@@ -404,7 +481,9 @@ function AdminTickets() {
                 </div>
 
                 <div className="admin-tickets-table-wrapper">
+
                     <table className="admin-tickets-table">
+
                         <thead>
                             <tr>
                                 <th>Mã vé</th>
@@ -421,10 +500,12 @@ function AdminTickets() {
                         <tbody>
                             {filteredTickets.map((ticket) => (
                                 <tr key={ticket.ticketId}>
+
                                     <td>
                                         <strong className="admin-ticket-code">
                                             {ticket.ticketCode}
                                         </strong>
+
                                         <small className="admin-ticket-booking-code">
                                             {ticket.bookingCode}
                                         </small>
@@ -441,6 +522,7 @@ function AdminTickets() {
                                             <strong>
                                                 {ticket.cinema?.name || "Chưa rõ rạp"}
                                             </strong>
+
                                             <span>
                                                 {ticket.room?.roomName || "Chưa rõ phòng"}
                                             </span>
@@ -452,6 +534,7 @@ function AdminTickets() {
                                             <strong>
                                                 {formatDateTime(ticket.showtime?.startTime)}
                                             </strong>
+
                                             <span>
                                                 {ticket.showtime?.movieVersion || "—"}
                                             </span>
@@ -482,6 +565,7 @@ function AdminTickets() {
 
                                     <td>
                                         <div className="admin-ticket-actions">
+
                                             <button
                                                 type="button"
                                                 className="view"
@@ -511,20 +595,26 @@ function AdminTickets() {
                                                     <i className="bi bi-check-lg"></i>
                                                 )}
                                             </button>
+
                                         </div>
                                     </td>
+
                                 </tr>
                             ))}
                         </tbody>
+
                     </table>
 
                     {filteredTickets.length === 0 && (
                         <div className="admin-tickets-empty">
                             <i className="bi bi-ticket-perforated"></i>
+
                             <h5>Không tìm thấy vé xem phim</h5>
+
                             <p>
                                 Chưa có vé phù hợp với điều kiện tìm kiếm hiện tại.
                             </p>
+
                             <button
                                 type="button"
                                 onClick={handleClearFilters}
@@ -533,10 +623,12 @@ function AdminTickets() {
                             </button>
                         </div>
                     )}
+
                 </div>
             </section>
 
-            {/* Chi tiết vé */}
+            {/* Modal chi tiết vé */}
+
             {selectedTicket && (
                 <div
                     className="admin-ticket-modal-overlay"
@@ -549,11 +641,13 @@ function AdminTickets() {
                         aria-labelledby="adminTicketModalTitle"
                         onClick={(event) => event.stopPropagation()}
                     >
+
                         <div className="admin-ticket-modal-header">
                             <div>
                                 <h4 id="adminTicketModalTitle">
                                     Chi tiết vé xem phim
                                 </h4>
+
                                 <p>{selectedTicket.ticketCode}</p>
                             </div>
 
@@ -567,15 +661,27 @@ function AdminTickets() {
                         </div>
 
                         <div className="admin-ticket-modal-body">
+
+                            {/* Thông tin mã vé */}
+
                             <div className="admin-ticket-detail-banner">
+
                                 <div className="admin-ticket-detail-icon">
                                     <i className="bi bi-ticket-perforated"></i>
                                 </div>
+
                                 <div>
                                     <span>Mã vé</span>
-                                    <strong>{selectedTicket.ticketCode}</strong>
-                                    <small>Đơn đặt vé: {selectedTicket.bookingCode}</small>
+
+                                    <strong>
+                                        {selectedTicket.ticketCode}
+                                    </strong>
+
+                                    <small>
+                                        Đơn đặt vé: {selectedTicket.bookingCode}
+                                    </small>
                                 </div>
+
                                 <span
                                     className={`admin-ticket-status ${getStatusClass(
                                         selectedTicket.ticketStatus
@@ -583,12 +689,16 @@ function AdminTickets() {
                                 >
                                     {getStatusLabel(selectedTicket.ticketStatus)}
                                 </span>
+
                             </div>
+
+                            {/* Thông tin phim */}
 
                             <div className="admin-ticket-detail-section">
                                 <h5>Thông tin phim và suất chiếu</h5>
 
                                 <div className="admin-ticket-detail-grid">
+
                                     <div>
                                         <span>Tên phim</span>
                                         <strong>
@@ -630,13 +740,17 @@ function AdminTickets() {
                                             {formatDateTime(selectedTicket.showtime?.endTime)}
                                         </strong>
                                     </div>
+
                                 </div>
                             </div>
+
+                            {/* Thông tin ghế */}
 
                             <div className="admin-ticket-detail-section">
                                 <h5>Thông tin ghế</h5>
 
                                 <div className="admin-ticket-seat-detail">
+
                                     <div>
                                         <span>Vị trí ghế</span>
                                         <strong>
@@ -657,13 +771,17 @@ function AdminTickets() {
                                             {formatPrice(selectedTicket.ticketPrice)}
                                         </strong>
                                     </div>
+
                                 </div>
                             </div>
+
+                            {/* Thông tin thanh toán */}
 
                             <div className="admin-ticket-detail-section">
                                 <h5>Thông tin thanh toán</h5>
 
                                 <div className="admin-ticket-detail-grid">
+
                                     <div>
                                         <span>Phương thức</span>
                                         <strong>
@@ -684,11 +802,21 @@ function AdminTickets() {
                                             {formatDateTime(selectedTicket.issuedAt)}
                                         </strong>
                                     </div>
+
+                                    <div>
+                                        <span>Thời gian check-in</span>
+                                        <strong>
+                                            {formatDateTime(selectedTicket.checkedInAt)}
+                                        </strong>
+                                    </div>
+
                                 </div>
                             </div>
+
                         </div>
 
                         <div className="admin-ticket-modal-footer">
+
                             {selectedTicket.ticketStatus === "Unused" && (
                                 <button
                                     type="button"
@@ -710,10 +838,13 @@ function AdminTickets() {
                             >
                                 Đóng
                             </button>
+
                         </div>
+
                     </div>
                 </div>
             )}
+
         </div>
     );
 }
