@@ -69,6 +69,9 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 // Customer services
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 
+// Product Category services
+builder.Services.AddScoped<IProductCategoryService, ProductCategoryService>();
+
 // JWT Configuration
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException(
