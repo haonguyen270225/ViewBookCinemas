@@ -40,6 +40,7 @@ namespace ViewBookCinemas.API.Data
         public DbSet<Promotion> Promotions { get; set; }
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<ProductCategory> ProductCategories { get; set; }
 
         //========================= Model Configuration ========================
 
