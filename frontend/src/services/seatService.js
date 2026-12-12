@@ -1,280 +1,198 @@
 
-import { getRooms } from "./roomService.js";
-import { seatTypes } from "../data/seatTypes.js";
+import api from "./api.js";
 
-const STORAGE_KEY = "viewbook-admin-seats";
+//====================================================
+// Chuẩn hóa lỗi từ Backend
+//====================================================
 
-const SEAT_LAYOUTS = {
-    Standard: {
-        totalRows: 10,
-        seatsPerRow: 10
-    },
-    VIP: {
-        totalRows: 8,
-        seatsPerRow: 10
-    },
-    IMAX: {
-        totalRows: 10,
-        seatsPerRow: 15
+const getErrorMessage = (error, fallbackMessage) => {
+    const status = error.response?.status;
+    const data = error.response?.data;
+
+    if (status === 401) {
+        return "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.";
     }
+
+    if (status === 403) {
+        return "Bạn không có quyền thực hiện thao tác này.";
+    }
+
+    if (data?.message) {
+        return data.message;
+    }
+
+    if (data?.errors) {
+        return Object.values(data.errors).flat().join("\n");
+    }
+
+    if (data?.title) {
+        return data.title;
+    }
+
+    return error.message || fallbackMessage;
 };
 
-const SEAT_ROWS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+//====================================================
+// Chuẩn hóa dữ liệu ghế từ Backend
+//====================================================
 
-const SEAT_STATUS_OPTIONS = [
-    "Active",
-    "Inactive"
-];
+const mapSeatFromApi = (seat) => {
+    if (!seat) return null;
 
-// Xác định loại ghế theo loại phòng và hàng ghế
-const getSeatTypeId = (room, rowIndex) => {
-    const typeIds = Object.fromEntries(
-        seatTypes.map((item) => [
-            item.seatTypeName,
-            item.seatTypeId
-        ])
-    );
+    return {
+        seatId: Number(seat.seatId),
+        roomId: Number(seat.roomId),
 
-    if (room.roomType === "VIP") {
-        return typeIds["Ghế VIP"];
-    }
+        seatTypeId: Number(seat.seatTypeId),
+        seatTypeName: seat.seatTypeName || "",
+        additionalPrice: Number(seat.additionalPrice) || 0,
 
-    if (rowIndex <= 6) {
-        return typeIds["Ghế thường"];
-    }
+        seatRow: seat.seatRow || "",
+        seatNumber: Number(seat.seatNumber) || 0,
+        seatCode: seat.seatCode || "",
 
-    if (rowIndex <= 8) {
-        return typeIds["Ghế VIP"];
-    }
+        status: seat.status || "Active",
 
-    return typeIds["Ghế đôi"];
+        createdAt: seat.createdAt,
+        updatedAt: seat.updatedAt
+    };
 };
 
-// Tạo ghế cho một phòng
-const generateRoomSeats = (room, startId) => {
-    const layout = SEAT_LAYOUTS[room.roomType];
+//====================================================
+// Chuẩn hóa dữ liệu loại ghế từ Backend
+//====================================================
 
-    if (!layout) {
-        return [];
-    }
+const mapSeatTypeFromApi = (seatType) => {
+    if (!seatType) return null;
 
-    const generatedSeats = [];
-
-    for (let rowIndex = 1; rowIndex <= layout.totalRows; rowIndex++) {
-        const seatRow = SEAT_ROWS[rowIndex - 1];
-
-        for (
-            let seatNumber = 1;
-            seatNumber <= layout.seatsPerRow;
-            seatNumber++
-        ) {
-            generatedSeats.push({
-                seatId: startId + generatedSeats.length,
-                roomId: room.roomId,
-                seatTypeId: getSeatTypeId(room, rowIndex),
-                seatCode: `${seatRow}${seatNumber}`,
-                seatRow,
-                seatNumber,
-                status: "Active"
-            });
-        }
-    }
-
-    return generatedSeats;
+    return {
+        seatTypeId: Number(seatType.seatTypeId),
+        seatTypeName: seatType.seatTypeName || "",
+        description: seatType.description || "",
+        additionalPrice: Number(seatType.additionalPrice) || 0,
+        status: Boolean(seatType.status)
+    };
 };
 
-// Lưu dữ liệu ghế
-const saveSeats = (seats) => {
+//====================================================
+// Lấy danh sách ghế từ SQL Server
+//====================================================
+
+export const getSeats = async (params = {}) => {
     try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(seats)
-        );
-    } catch (error) {
-        console.error("Không thể lưu dữ liệu ghế:", error);
-
-        throw new Error(
-            "Không thể lưu dữ liệu ghế trên trình duyệt."
-        );
-    }
-};
-
-// Lấy toàn bộ ghế và đồng bộ theo danh sách phòng hiện tại
-export const getSeats = async () => {
-    try {
-        const rooms = await getRooms();
-
-        const savedSeats = localStorage.getItem(STORAGE_KEY);
-
-        // Chưa có dữ liệu: tạo ghế từ các phòng hiện tại
-        if (savedSeats === null) {
-            let nextId = 1;
-
-            const initialSeats = rooms
-                .slice()
-                .sort((a, b) => Number(a.roomId) - Number(b.roomId))
-                .flatMap((room) => {
-                    const roomSeats = generateRoomSeats(room, nextId);
-                    nextId += roomSeats.length;
-
-                    return roomSeats;
-                });
-
-            saveSeats(initialSeats);
-
-            return initialSeats;
-        }
-
-        const parsedSeats = JSON.parse(savedSeats);
-
-        if (!Array.isArray(parsedSeats)) {
-            throw new Error("Dữ liệu ghế không hợp lệ.");
-        }
-
-        const currentRoomIds = new Set(
-            rooms.map((room) => String(room.roomId))
-        );
-
-        // Loại bỏ ghế thuộc phòng đã bị xóa
-        let synchronizedSeats = parsedSeats.filter(
-            (seat) => currentRoomIds.has(String(seat.roomId))
-        );
-
-        let nextId =
-            Math.max(
-                0,
-                ...synchronizedSeats.map(
-                    (seat) => Number(seat.seatId) || 0
-                )
-            ) + 1;
-
-        // Kiểm tra và đồng bộ số ghế theo từng phòng
-        for (const room of rooms) {
-            const layout = SEAT_LAYOUTS[room.roomType];
-
-            if (!layout) continue;
-
-            const expectedCount =
-                layout.totalRows * layout.seatsPerRow;
-
-            const roomSeats = synchronizedSeats.filter(
-                (seat) => String(seat.roomId) === String(room.roomId)
-            );
-
-            const hasCorrectLayout =
-                roomSeats.length === expectedCount &&
-                roomSeats.every(
-                    (seat) =>
-                        typeof seat.seatCode === "string" &&
-                        seat.seatCode.length > 1
-                );
-
-            // Giữ dữ liệu cũ nếu sơ đồ ghế vẫn phù hợp
-            if (hasCorrectLayout) continue;
-
-            // Thay thế sơ đồ ghế nếu phòng vừa thay đổi loại
-            synchronizedSeats = synchronizedSeats.filter(
-                (seat) => String(seat.roomId) !== String(room.roomId)
-            );
-
-            const newRoomSeats = generateRoomSeats(room, nextId);
-
-            synchronizedSeats.push(...newRoomSeats);
-
-            nextId += newRoomSeats.length;
-        }
-
-        saveSeats(synchronizedSeats);
-
-        return synchronizedSeats;
-    } catch (error) {
-        console.error("Không thể tải dữ liệu ghế:", error);
-
-        throw new Error(
-            error.message || "Không thể tải dữ liệu ghế."
-        );
-    }
-};
-
-// Lấy danh sách ghế theo phòng
-export const getSeatsByRoomId = async (roomId) => {
-    const seats = await getSeats();
-
-    return seats
-        .filter(
-            (seat) =>
-                String(seat.roomId) === String(roomId)
-        )
-        .sort((a, b) => {
-            if (a.seatRow !== b.seatRow) {
-                return a.seatRow.localeCompare(b.seatRow);
+        const response = await api.get("/seats", {
+            params: {
+                roomId: params.roomId || undefined
             }
-
-            return a.seatNumber - b.seatNumber;
         });
+
+        return Array.isArray(response.data)
+            ? response.data.map(mapSeatFromApi)
+            : [];
+    } catch (error) {
+        console.error("Không thể tải danh sách ghế:", error);
+
+        throw new Error(
+            getErrorMessage(error, "Không thể tải danh sách ghế.")
+        );
+    }
 };
 
-// Lấy ghế theo ID
-export const getSeatById = async (id) => {
-    const seats = await getSeats();
+//====================================================
+// Lấy ghế theo phòng
+//====================================================
 
-    return (
-        seats.find(
-            (seat) => String(seat.seatId) === String(id)
-        ) || null
-    );
-};
-
-// Cập nhật thông tin ghế
-export const updateSeat = async (id, seatData) => {
-    const seats = await getSeats();
-
-    const existingSeat = seats.find(
-        (seat) => String(seat.seatId) === String(id)
-    );
-
-    if (!existingSeat) {
-        throw new Error("Không tìm thấy ghế cần cập nhật.");
+export const getSeatsByRoomId = async (roomId) => {
+    if (!Number.isInteger(Number(roomId)) || Number(roomId) <= 0) {
+        throw new Error("Mã phòng chiếu không hợp lệ.");
     }
 
-    if (
-        seatData.seatTypeId !== undefined &&
-        !seatTypes.some(
-            (type) => Number(type.seatTypeId) === Number(seatData.seatTypeId)
-        )
-    ) {
+    return getSeats({
+        roomId: Number(roomId)
+    });
+};
+
+//====================================================
+// Lấy ghế theo ID
+//====================================================
+
+export const getSeatById = async (seatId) => {
+    if (!Number.isInteger(Number(seatId)) || Number(seatId) <= 0) {
+        throw new Error("Mã ghế không hợp lệ.");
+    }
+
+    try {
+        const response = await api.get(`/seats/${seatId}`);
+
+        return mapSeatFromApi(response.data);
+    } catch (error) {
+        if (error.response?.status === 404) {
+            return null;
+        }
+
+        console.error("Không thể tải thông tin ghế:", error);
+
+        throw new Error(
+            getErrorMessage(error, "Không thể tải thông tin ghế.")
+        );
+    }
+};
+
+//====================================================
+// Cập nhật loại ghế và trạng thái ghế
+//====================================================
+
+export const updateSeat = async (seatId, seatData) => {
+    if (!Number.isInteger(Number(seatId)) || Number(seatId) <= 0) {
+        throw new Error("Mã ghế không hợp lệ.");
+    }
+
+    const seatTypeId = Number(seatData?.seatTypeId);
+    const status = seatData?.status;
+
+    if (!Number.isInteger(seatTypeId) || seatTypeId <= 0) {
         throw new Error("Loại ghế không hợp lệ.");
     }
 
-    if (
-        seatData.status !== undefined &&
-        !SEAT_STATUS_OPTIONS.includes(seatData.status)
-    ) {
+    if (!["Active", "Inactive"].includes(status)) {
         throw new Error("Trạng thái ghế không hợp lệ.");
     }
 
-    const updatedSeats = seats.map((seat) =>
-        String(seat.seatId) === String(id)
-            ? {
-                ...seat,
-                ...seatData,
-                seatId: seat.seatId,
-                roomId: seat.roomId,
-                seatCode: seat.seatCode,
-                seatRow: seat.seatRow,
-                seatNumber: seat.seatNumber
+    try {
+        const response = await api.put(
+            `/seats/${seatId}`,
+            {
+                seatTypeId,
+                status
             }
-            : seat
-    );
+        );
 
-    saveSeats(updatedSeats);
+        return mapSeatFromApi(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật ghế:", error);
 
-    return updatedSeats.find(
-        (seat) => String(seat.seatId) === String(id)
-    );
+        throw new Error(
+            getErrorMessage(error, "Không thể cập nhật thông tin ghế.")
+        );
+    }
 };
 
-// Lấy danh sách loại ghế
+//====================================================
+// Lấy danh sách loại ghế từ SQL Server
+//====================================================
+
 export const getSeatTypes = async () => {
-    return [...seatTypes];
+    try {
+        const response = await api.get("/seat-types");
+
+        return Array.isArray(response.data)
+            ? response.data.map(mapSeatTypeFromApi)
+            : [];
+    } catch (error) {
+        console.error("Không thể tải danh sách loại ghế:", error);
+
+        throw new Error(
+            getErrorMessage(error, "Không thể tải danh sách loại ghế.")
+        );
+    }
 };

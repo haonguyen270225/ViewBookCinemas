@@ -1,7 +1,7 @@
 
 function BookingSummary({
     selectedSeats,
-    seatTypes,
+    seatTypes = [],
     basePrice,
     selectedProducts = [],
     selectedCombos = [],
@@ -15,14 +15,52 @@ function BookingSummary({
         return new Intl.NumberFormat("vi-VN").format(price) + "đ";
     };
 
+    //=================== Lấy loại ghế ========================
+
+    const getSeatType = (seat) => {
+        if (seat.seatTypeName) {
+            return {
+                seatTypeName: seat.seatTypeName
+            };
+        }
+
+        return seatTypes.find(
+            (type) =>
+                Number(type.seatTypeId) === Number(seat.seatTypeId)
+        );
+    };
+
     //=================== Tính giá vé ========================
 
     const getSeatPrice = (seat) => {
-        const seatType = seatTypes.find(
-            (type) => type.seatTypeId === seat.seatTypeId
-        );
+        // Ưu tiên tổng giá do Backend trả về.
+        if (
+            seat.totalPrice !== undefined &&
+            seat.totalPrice !== null &&
+            Number.isFinite(Number(seat.totalPrice))
+        ) {
+            return Number(seat.totalPrice);
+        }
 
-        return basePrice + (seatType?.additionalPrice || 0);
+        // Nếu chưa có tổng giá, dùng giá suất chiếu
+        // cộng phụ thu loại ghế từ Backend.
+        if (
+            seat.additionalPrice !== undefined &&
+            seat.additionalPrice !== null
+        ) {
+            return (
+                Number(basePrice || 0) +
+                Number(seat.additionalPrice || 0)
+            );
+        }
+
+        // Dự phòng cho dữ liệu cũ.
+        const seatType = getSeatType(seat);
+
+        return (
+            Number(basePrice || 0) +
+            Number(seatType?.additionalPrice || 0)
+        );
     };
 
     const seatTotal = selectedSeats.reduce(
@@ -33,18 +71,20 @@ function BookingSummary({
     //=================== Tính giá sản phẩm ========================
 
     const productTotal = selectedProducts.reduce(
-        (total, product) => total + product.price * product.quantity,
+        (total, product) =>
+            total + Number(product.price || 0) * product.quantity,
         0
     );
 
     //=================== Tính giá combo ========================
 
     const comboTotal = selectedCombos.reduce(
-        (total, combo) => total + combo.price * combo.quantity,
+        (total, combo) =>
+            total + Number(combo.price || 0) * combo.quantity,
         0
     );
 
-    //=================== Tổng thanh toán ========================
+    //=================== Tổng tiền ========================
 
     const totalPrice = seatTotal + productTotal + comboTotal;
 
@@ -66,18 +106,23 @@ function BookingSummary({
 
             <div className="booking-summary-list">
                 {selectedSeats.map((seat) => {
-                    const seatType = seatTypes.find(
-                        (type) => type.seatTypeId === seat.seatTypeId
-                    );
+                    const seatType = getSeatType(seat);
 
                     return (
-                        <div className="booking-summary-item" key={seat.seatId}>
+                        <div
+                            className="booking-summary-item"
+                            key={seat.seatId}
+                        >
                             <div>
                                 <strong>{seat.seatCode}</strong>
-                                <small>{seatType?.seatTypeName}</small>
+                                <small>
+                                    {seatType?.seatTypeName || "Ghế thường"}
+                                </small>
                             </div>
 
-                            <span>{formatPrice(getSeatPrice(seat))}</span>
+                            <span>
+                                {formatPrice(getSeatPrice(seat))}
+                            </span>
                         </div>
                     );
                 })}
@@ -102,7 +147,9 @@ function BookingSummary({
                             </div>
 
                             <span>
-                                {formatPrice(product.price * product.quantity)}
+                                {formatPrice(
+                                    product.price * product.quantity
+                                )}
                             </span>
                         </div>
                     ))}
@@ -128,7 +175,9 @@ function BookingSummary({
                             </div>
 
                             <span>
-                                {formatPrice(combo.price * combo.quantity)}
+                                {formatPrice(
+                                    combo.price * combo.quantity
+                                )}
                             </span>
                         </div>
                     ))}
@@ -145,7 +194,9 @@ function BookingSummary({
 
                 <div>
                     <span>Bắp nước</span>
-                    <strong>{formatPrice(productTotal + comboTotal)}</strong>
+                    <strong>
+                        {formatPrice(productTotal + comboTotal)}
+                    </strong>
                 </div>
             </div>
 
