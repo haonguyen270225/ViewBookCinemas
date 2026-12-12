@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -68,6 +69,9 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 // Customer services
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 
+// Admin Account services
+builder.Services.AddScoped<IAdminAccountService, AdminAccountService>();
+
 // Account services
 builder.Services.AddScoped<IAccountService, AccountService>();
 
@@ -125,6 +129,54 @@ builder.Services
 
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        // Kiểm tra vai trò và trạng thái mới nhất từ Database.
+        // Token cũ không thể tiếp tục giữ quyền Admin sau khi bị đổi quyền.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                string? userIdValue = context.Principal?
+                    .FindFirstValue(ClaimTypes.NameIdentifier);
+
+                string? tokenRole = context.Principal?
+                    .FindFirstValue(ClaimTypes.Role);
+
+                if (!int.TryParse(userIdValue, out int userId))
+                {
+                    context.Fail("Token không chứa UserId hợp lệ.");
+                    return;
+                }
+
+                var dbContext = context.HttpContext.RequestServices
+                    .GetRequiredService<ApplicationDbContext>();
+
+                var currentAccount = await dbContext.Users
+                    .AsNoTracking()
+                    .Where(user => user.UserId == userId)
+                    .Select(user => new
+                    {
+                        user.Status,
+                        RoleName = user.Role.RoleName,
+                        RoleStatus = user.Role.Status
+                    })
+                    .FirstOrDefaultAsync(
+                        context.HttpContext.RequestAborted);
+
+                if (currentAccount == null ||
+                    currentAccount.Status != "Active" ||
+                    !currentAccount.RoleStatus ||
+                    string.IsNullOrWhiteSpace(tokenRole) ||
+                    !string.Equals(
+                        tokenRole,
+                        currentAccount.RoleName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Fail(
+                        "Tài khoản đã bị khóa hoặc quyền truy cập đã thay đổi.");
+                }
+            }
         };
     });
 
