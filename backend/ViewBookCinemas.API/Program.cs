@@ -62,6 +62,7 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 
 // Booking services
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IBookingCreationService, BookingCreationService>();
 
 // Ticket services
 builder.Services.AddScoped<ITicketService, TicketService>();
@@ -132,7 +133,6 @@ builder.Services
         };
 
         // Kiểm tra vai trò và trạng thái mới nhất từ Database.
-        // Token cũ không thể tiếp tục giữ quyền Admin sau khi bị đổi quyền.
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = async context =>
@@ -162,7 +162,8 @@ builder.Services
                         RoleStatus = user.Role.Status
                     })
                     .FirstOrDefaultAsync(
-                        context.HttpContext.RequestAborted);
+                        context.HttpContext.RequestAborted
+                    );
 
                 if (currentAccount == null ||
                     currentAccount.Status != "Active" ||
@@ -171,10 +172,12 @@ builder.Services
                     !string.Equals(
                         tokenRole,
                         currentAccount.RoleName,
-                        StringComparison.OrdinalIgnoreCase))
+                        StringComparison.OrdinalIgnoreCase
+                    ))
                 {
                     context.Fail(
-                        "Tài khoản đã bị khóa hoặc quyền truy cập đã thay đổi.");
+                        "Tài khoản đã bị khóa hoặc quyền truy cập đã thay đổi."
+                    );
                 }
             }
         };
