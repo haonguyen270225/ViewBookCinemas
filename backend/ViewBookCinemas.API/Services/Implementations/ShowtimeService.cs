@@ -140,29 +140,52 @@ namespace ViewBookCinemas.API.Services.Implementations
             );
         }
 
-        // Create showtime
+        // Create showtime and initialize its seats
         public async Task<ShowtimeResponseDto> CreateShowtimeAsync(
             ShowtimeRequestDto request
         )
         {
             await ValidateShowtimeRequestAsync(request);
 
-            var showtime = new Showtime
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            try
             {
-                MovieVersionId = request.MovieVersionId,
-                RoomId = request.RoomId,
-                StartTime = request.StartTime,
-                EndTime = request.EndTime,
-                BasePrice = request.BasePrice,
-                Status = NormalizeStatus(request.Status),
-                CreatedAt = DateTime.Now
-            };
+                var showtime = new Showtime
+                {
+                    MovieVersionId = request.MovieVersionId,
+                    RoomId = request.RoomId,
+                    StartTime = request.StartTime,
+                    EndTime = request.EndTime,
+                    BasePrice = request.BasePrice,
+                    Status = NormalizeStatus(request.Status),
+                    CreatedAt = DateTime.Now
+                };
 
-            _context.Showtimes.Add(showtime);
+                _context.Showtimes.Add(showtime);
 
-            await _context.SaveChangesAsync();
+                await _context.SaveChangesAsync();
 
-            return (await GetShowtimeByIdAsync(showtime.ShowtimeId))!;
+                // Initialize seat instances for this showtime.
+                await InitializeMissingShowtimeSeatsAsync(
+                    showtime.ShowtimeId,
+                    showtime.RoomId
+                );
+
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
+                return (await GetShowtimeByIdAsync(
+                    showtime.ShowtimeId
+                ))!;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
 
         // Update showtime
@@ -186,17 +209,52 @@ namespace ViewBookCinemas.API.Services.Implementations
                 excludeShowtimeId: showtimeId
             );
 
-            showtime.MovieVersionId = request.MovieVersionId;
-            showtime.RoomId = request.RoomId;
-            showtime.StartTime = request.StartTime;
-            showtime.EndTime = request.EndTime;
-            showtime.BasePrice = request.BasePrice;
-            showtime.Status = NormalizeStatus(request.Status);
-            showtime.UpdatedAt = DateTime.Now;
+            var hasExistingSeatRecords = await _context.ShowtimeSeats
+                .AnyAsync(item => item.ShowtimeId == showtimeId);
 
-            await _context.SaveChangesAsync();
+            // Changing the room would invalidate existing seat references.
+            if (showtime.RoomId != request.RoomId &&
+                hasExistingSeatRecords)
+            {
+                throw new InvalidOperationException(
+                    "Không thể đổi phòng chiếu vì suất chiếu đã có dữ liệu ghế. " +
+                    "Hãy giữ nguyên phòng để bảo toàn thông tin ghế và vé đã đặt."
+                );
+            }
 
-            return await GetShowtimeByIdAsync(showtimeId);
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                showtime.MovieVersionId = request.MovieVersionId;
+                showtime.RoomId = request.RoomId;
+                showtime.StartTime = request.StartTime;
+                showtime.EndTime = request.EndTime;
+                showtime.BasePrice = request.BasePrice;
+                showtime.Status = NormalizeStatus(request.Status);
+                showtime.UpdatedAt = DateTime.Now;
+
+                await _context.SaveChangesAsync();
+
+                // Also repairs missing seat records for an existing showtime.
+                // Existing seat statuses are never overwritten.
+                await InitializeMissingShowtimeSeatsAsync(
+                    showtime.ShowtimeId,
+                    showtime.RoomId
+                );
+
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
+                return await GetShowtimeByIdAsync(showtimeId);
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
 
         // Delete showtime
@@ -239,6 +297,54 @@ namespace ViewBookCinemas.API.Services.Implementations
                 throw new InvalidOperationException(
                     "Không thể xóa lịch chiếu vì dữ liệu đang được sử dụng."
                 );
+            }
+        }
+
+        // Add only missing seat records; preserve all existing seat statuses.
+        private async Task InitializeMissingShowtimeSeatsAsync(
+            int showtimeId,
+            int roomId
+        )
+        {
+            var activeSeats = await _context.Seats
+                .AsNoTracking()
+                .Where(seat =>
+                    seat.RoomId == roomId &&
+                    seat.Status == "Active"
+                )
+                .Select(seat => seat.SeatId)
+                .ToListAsync();
+
+            if (activeSeats.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Phòng chiếu chưa có ghế hoạt động. " +
+                    "Vui lòng kiểm tra sơ đồ ghế trước khi tạo lịch chiếu."
+                );
+            }
+
+            var existingSeatIds = await _context.ShowtimeSeats
+                .AsNoTracking()
+                .Where(item => item.ShowtimeId == showtimeId)
+                .Select(item => item.SeatId)
+                .ToListAsync();
+
+            var existingSeatIdSet = existingSeatIds.ToHashSet();
+
+            var missingSeats = activeSeats
+                .Where(seatId => !existingSeatIdSet.Contains(seatId))
+                .Select(seatId => new ShowtimeSeat
+                {
+                    ShowtimeId = showtimeId,
+                    SeatId = seatId,
+                    SeatStatus = "Available",
+                    CreatedAt = DateTime.Now
+                })
+                .ToList();
+
+            if (missingSeats.Count > 0)
+            {
+                _context.ShowtimeSeats.AddRange(missingSeats);
             }
         }
 
@@ -377,7 +483,8 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             // Validate movie release period
             if (movie.ReleaseDate.HasValue &&
-                request.StartTime.Date < movie.ReleaseDate.Value.ToDateTime(TimeOnly.MinValue).Date)
+                request.StartTime.Date <
+                movie.ReleaseDate.Value.ToDateTime(TimeOnly.MinValue).Date)
             {
                 throw new InvalidOperationException(
                     "Không thể xếp lịch chiếu trước ngày khởi chiếu của phim."
@@ -385,7 +492,8 @@ namespace ViewBookCinemas.API.Services.Implementations
             }
 
             if (movie.EndDate.HasValue &&
-                request.StartTime.Date > movie.EndDate.Value.ToDateTime(TimeOnly.MinValue).Date)
+                request.StartTime.Date >
+                movie.EndDate.Value.ToDateTime(TimeOnly.MinValue).Date)
             {
                 throw new InvalidOperationException(
                     "Không thể xếp lịch chiếu sau ngày kết thúc phát hành của phim."

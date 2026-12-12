@@ -1,4 +1,3 @@
-
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
@@ -24,7 +23,7 @@ import { getBookingCatalog } from "../../services/bookingCatalogService.js";
 import {
     createBooking,
     getBookedSeatIdsByShowtimeId
-} from "../../services/bookingService.js";
+} from "../../services/customerBookingService.js";
 
 import {
     validatePromotionCode
