@@ -5,13 +5,10 @@ import {
     getProducts,
     createProduct,
     updateProduct,
-    updateProductStatus
-} from "../../../services/productService.js";
-
-import {
+    updateProductStatus,
     getCategories,
     getActiveCategories
-} from "../../../services/productCategoryService.js";
+} from "../../../services/adminProductService.js";
 
 import "./AdminProducts.css";
 
