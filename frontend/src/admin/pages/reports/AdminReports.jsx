@@ -86,13 +86,12 @@ function AdminReports() {
     const [isExportingExcel, setIsExportingExcel] = useState(false);
     const [error, setError] = useState("");
 
-    // Mỗi biểu đồ có kiểu hiển thị riêng.
     const [chartTypes, setChartTypes] = useState(
         DEFAULT_CHART_TYPES
     );
 
     // =====================================================
-    // 3. TẢI DỮ LIỆU BÁO CÁO
+    // 3. TẢI DỮ LIỆU BÁO CÁO TỪ BACKEND
     // =====================================================
 
     const loadReport = useCallback(async () => {
@@ -331,8 +330,6 @@ function AdminReports() {
 
                 <div className="admin-reports-actions">
 
-                    {/* Xuất CSV */}
-
                     <button
                         type="button"
                         className="admin-reports-export"
@@ -342,8 +339,6 @@ function AdminReports() {
                         <i className="bi bi-filetype-csv"></i>
                         Xuất CSV
                     </button>
-
-                    {/* Xuất Excel */}
 
                     <button
                         type="button"
@@ -361,8 +356,6 @@ function AdminReports() {
                             ? "Đang xuất..."
                             : "Xuất Excel"}
                     </button>
-
-                    {/* Làm mới */}
 
                     <button
                         type="button"
@@ -397,7 +390,6 @@ function AdminReports() {
             ================================================= */}
 
             <section className="admin-reports-filter">
-
                 <div className="admin-reports-filter-heading">
                     <div>
                         <h5>
@@ -420,9 +412,6 @@ function AdminReports() {
                 </div>
 
                 <div className="admin-reports-filter-grid">
-
-                    {/* Từ ngày */}
-
                     <div className="admin-reports-field">
                         <label htmlFor="reportFromDate">
                             Từ ngày
@@ -438,8 +427,6 @@ function AdminReports() {
                             }
                         />
                     </div>
-
-                    {/* Đến ngày */}
 
                     <div className="admin-reports-field">
                         <label htmlFor="reportToDate">
@@ -457,8 +444,6 @@ function AdminReports() {
                             }
                         />
                     </div>
-
-                    {/* Trạng thái giao dịch */}
 
                     <div className="admin-reports-field">
                         <label htmlFor="reportPaymentStatus">
@@ -490,8 +475,6 @@ function AdminReports() {
                         </select>
                     </div>
 
-                    {/* Phương thức thanh toán */}
-
                     <div className="admin-reports-field">
                         <label htmlFor="reportPaymentMethod">
                             Phương thức thanh toán
@@ -518,8 +501,6 @@ function AdminReports() {
                         </select>
                     </div>
 
-                    {/* Thống kê theo ngày / tháng */}
-
                     <div className="admin-reports-field">
                         <label htmlFor="reportGroupBy">
                             Thống kê biểu đồ theo
@@ -532,13 +513,8 @@ function AdminReports() {
                                 setGroupBy(event.target.value)
                             }
                         >
-                            <option value="day">
-                                Ngày
-                            </option>
-
-                            <option value="month">
-                                Tháng
-                            </option>
+                            <option value="day">Ngày</option>
+                            <option value="month">Tháng</option>
                         </select>
                     </div>
                 </div>
@@ -571,14 +547,9 @@ function AdminReports() {
             ================================================= */}
 
             <section className="admin-reports-statistics">
-
-                {/* Doanh thu đơn chưa hủy */}
-
                 <article className="admin-report-stat-card revenue">
                     <div className="admin-report-stat-top">
-                        <span>
-                            Doanh thu đơn chưa hủy
-                        </span>
+                        <span>Doanh thu đơn chưa hủy</span>
 
                         <span className="admin-report-stat-icon">
                             <i className="bi bi-cash-stack"></i>
@@ -593,8 +564,6 @@ function AdminReports() {
                         Giao dịch thành công, không thuộc đơn đã hủy
                     </small>
                 </article>
-
-                {/* Tổng giao dịch */}
 
                 <article className="admin-report-stat-card blue">
                     <div className="admin-report-stat-top">
@@ -615,8 +584,6 @@ function AdminReports() {
                     </small>
                 </article>
 
-                {/* Vé đã bán */}
-
                 <article className="admin-report-stat-card purple">
                     <div className="admin-report-stat-top">
                         <span>Vé đã bán</span>
@@ -634,8 +601,6 @@ function AdminReports() {
                         Vé thuộc các đơn đã thanh toán, chưa bị hủy
                     </small>
                 </article>
-
-                {/* Đơn đã hủy */}
 
                 <article className="admin-report-stat-card orange">
                     <div className="admin-report-stat-top">
@@ -662,9 +627,6 @@ function AdminReports() {
             ================================================= */}
 
             <section className="admin-reports-main-grid">
-
-                {/* Giao dịch thành công */}
-
                 <ReportChartPanel
                     title="Biểu đồ giao dịch thành công"
                     description={`Giá trị thanh toán theo ${
@@ -678,8 +640,6 @@ function AdminReports() {
                     }
                     emptyMessage="Chưa có dữ liệu giao dịch thành công"
                 />
-
-                {/* Phương thức thanh toán */}
 
                 <ReportChartPanel
                     title="Phương thức thanh toán"
@@ -699,9 +659,6 @@ function AdminReports() {
             ================================================= */}
 
             <section className="admin-reports-ranking-grid">
-
-                {/* Top phim */}
-
                 <ReportChartPanel
                     title="Top phim theo doanh thu"
                     description="Không tính các đơn đã bị hủy"
@@ -713,8 +670,6 @@ function AdminReports() {
                     }
                     emptyMessage="Chưa có dữ liệu phim"
                 />
-
-                {/* Top rạp */}
 
                 <ReportChartPanel
                     title="Top rạp theo doanh thu"
@@ -734,7 +689,6 @@ function AdminReports() {
             ================================================= */}
 
             <section className="admin-report-panel admin-report-transactions">
-
                 <div className="admin-report-panel-heading">
                     <div>
                         <h5>Giao dịch gần đây</h5>
@@ -749,7 +703,6 @@ function AdminReports() {
                 {report?.recentTransactions?.length ? (
                     <div className="admin-report-table-wrapper">
                         <table className="admin-report-table">
-
                             <thead>
                                 <tr>
                                     <th>Mã giao dịch</th>
@@ -771,8 +724,6 @@ function AdminReports() {
                                                 index
                                             }
                                         >
-                                            {/* Mã giao dịch */}
-
                                             <td>
                                                 <strong>
                                                     {payment.paymentCode || "—"}
@@ -782,8 +733,6 @@ function AdminReports() {
                                                     {payment.bookingCode || "—"}
                                                 </small>
                                             </td>
-
-                                            {/* Phim và rạp */}
 
                                             <td>
                                                 <strong>
@@ -797,15 +746,11 @@ function AdminReports() {
                                                 </small>
                                             </td>
 
-                                            {/* Ngày thanh toán */}
-
                                             <td>
                                                 {formatDateTime(
                                                     payment.paymentDate
                                                 )}
                                             </td>
-
-                                            {/* Phương thức */}
 
                                             <td>
                                                 {PAYMENT_METHOD_LABELS[
@@ -815,8 +760,6 @@ function AdminReports() {
                                                     "—"}
                                             </td>
 
-                                            {/* Giá trị */}
-
                                             <td>
                                                 <strong>
                                                     {formatPrice(
@@ -824,8 +767,6 @@ function AdminReports() {
                                                     )}
                                                 </strong>
                                             </td>
-
-                                            {/* Trạng thái */}
 
                                             <td>
                                                 <span
@@ -877,11 +818,14 @@ function AdminReports() {
                 <i className="bi bi-info-circle"></i>
 
                 <p>
-                    Báo cáo sử dụng dữ liệu thanh toán mô phỏng được lưu
-                    trên trình duyệt. “Doanh thu đơn chưa hủy” loại trừ
-                    đơn đã hủy; “Tổng giá trị giao dịch thành công” vẫn
-                    bao gồm giao dịch của đơn đã hủy vì hệ thống chưa có
-                    nghiệp vụ hoàn tiền thật.
+                    Báo cáo được tổng hợp từ dữ liệu giao dịch thanh toán
+                    do API Backend cung cấp. “Doanh thu đơn chưa hủy”
+                    chỉ tính các giao dịch thành công thuộc đơn chưa bị
+                    hủy. “Tổng giá trị giao dịch thành công” vẫn bao gồm
+                    giao dịch của đơn đã hủy vì hệ thống hiện chưa có
+                    nghiệp vụ hoàn tiền tự động. Thông tin phim, rạp và
+                    số vé phụ thuộc vào dữ liệu đặt ghế đã được lưu trong
+                    hệ thống.
                 </p>
             </div>
         </div>

@@ -47,8 +47,19 @@ const getPaymentStatus = (payment, labels) =>
     payment.paymentStatus ||
     "";
 
+const getBookingStatus = (status) => {
+    const labels = {
+        Pending: "Chờ xác nhận",
+        Confirmed: "Đã xác nhận",
+        Cancelled: "Đã hủy",
+        Completed: "Hoàn thành"
+    };
+
+    return labels[status] || status || "";
+};
+
 // =====================================================
-// 1. TẠO BIỂU ĐỒ ẢNH ĐỂ CHÈN VÀO EXCEL
+// 1. VẼ BIỂU ĐỒ ĐỂ CHÈN VÀO EXCEL
 // =====================================================
 
 const drawChart = (items, type, title) =>
@@ -59,7 +70,6 @@ const drawChart = (items, type, title) =>
         }
 
         const canvas = document.createElement("canvas");
-
         canvas.width = 1000;
         canvas.height = 480;
 
@@ -80,7 +90,6 @@ const drawChart = (items, type, title) =>
         if (!items.length) {
             ctx.font = "20px Arial";
             ctx.fillText("Không có dữ liệu", 35, 100);
-
             resolve(canvas.toDataURL("image/png"));
             return;
         }
@@ -90,64 +99,38 @@ const drawChart = (items, type, title) =>
         );
 
         const maxValue = Math.max(...values, 1);
+        const total = values.reduce((sum, value) => sum + value, 0);
 
-        const total = values.reduce(
-            (sum, value) => sum + value,
-            0
-        );
-
-        // Biểu đồ cột
         if (type === "bar") {
-            const rowHeight = Math.min(
-                65,
-                360 / items.length
-            );
+            const rowHeight = Math.min(65, 360 / items.length);
 
             items.forEach((item, index) => {
                 const value = Number(item.value) || 0;
                 const y = 90 + index * rowHeight;
-
-                const barWidth =
-                    (value / maxValue) * 600;
+                const barWidth = (value / maxValue) * 600;
 
                 ctx.fillStyle = "#536078";
                 ctx.font = "17px Arial";
-
-                ctx.fillText(
-                    String(item.label).slice(0, 25),
-                    35,
-                    y + 22
-                );
+                ctx.fillText(String(item.label).slice(0, 25), 35, y + 22);
 
                 ctx.fillStyle = "#6558D3";
-
-                ctx.fillRect(
-                    330,
-                    y,
-                    Math.max(barWidth, 2),
-                    25
-                );
+                ctx.fillRect(330, y, Math.max(barWidth, 2), 25);
 
                 ctx.fillStyle = "#263047";
                 ctx.fillText(
-                    formatPrice(value) + " VND",
+                    `${formatPrice(value)} VND`,
                     Math.min(345 + barWidth, 850),
                     y + 20
                 );
             });
         }
 
-        // Biểu đồ đường
         if (type === "line") {
             const points = items.map((item, index) => ({
-                x:
-                    items.length === 1
-                        ? 500
-                        : 70 + (index * 850) / (items.length - 1),
-
-                y:
-                    390 -
-                    ((Number(item.value) || 0) / maxValue) * 290
+                x: items.length === 1
+                    ? 500
+                    : 70 + (index * 850) / (items.length - 1),
+                y: 390 - ((Number(item.value) || 0) / maxValue) * 290
             }));
 
             ctx.strokeStyle = "#6558D3";
@@ -155,11 +138,8 @@ const drawChart = (items, type, title) =>
             ctx.beginPath();
 
             points.forEach((point, index) => {
-                if (index === 0) {
-                    ctx.moveTo(point.x, point.y);
-                } else {
-                    ctx.lineTo(point.x, point.y);
-                }
+                if (index === 0) ctx.moveTo(point.x, point.y);
+                else ctx.lineTo(point.x, point.y);
             });
 
             ctx.stroke();
@@ -167,20 +147,11 @@ const drawChart = (items, type, title) =>
             points.forEach((point, index) => {
                 ctx.fillStyle = "#6558D3";
                 ctx.beginPath();
-
-                ctx.arc(
-                    point.x,
-                    point.y,
-                    7,
-                    0,
-                    Math.PI * 2
-                );
-
+                ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
                 ctx.fill();
 
                 ctx.fillStyle = "#263047";
                 ctx.font = "14px Arial";
-
                 ctx.fillText(
                     String(items[index].label).slice(0, 12),
                     point.x - 30,
@@ -189,50 +160,32 @@ const drawChart = (items, type, title) =>
             });
         }
 
-        // Biểu đồ quạt
         if (type === "pie") {
             let startAngle = -Math.PI / 2;
 
             items.forEach((item, index) => {
                 const value = Number(item.value) || 0;
-
-                const angle =
-                    total > 0
-                        ? (value / total) * Math.PI * 2
-                        : 0;
+                const angle = total > 0
+                    ? (value / total) * Math.PI * 2
+                    : 0;
 
                 ctx.beginPath();
                 ctx.moveTo(270, 260);
-
-                ctx.arc(
-                    270,
-                    260,
-                    175,
-                    startAngle,
-                    startAngle + angle
-                );
-
+                ctx.arc(270, 260, 175, startAngle, startAngle + angle);
                 ctx.closePath();
 
                 ctx.fillStyle =
                     CHART_COLORS[index % CHART_COLORS.length];
-
                 ctx.fill();
 
                 startAngle += angle;
 
                 const legendY = 115 + index * 52;
 
-                ctx.fillRect(
-                    540,
-                    legendY - 15,
-                    20,
-                    20
-                );
+                ctx.fillRect(540, legendY - 15, 20, 20);
 
                 ctx.fillStyle = "#263047";
                 ctx.font = "17px Arial";
-
                 ctx.fillText(
                     `${item.label}: ${formatPrice(value)} VND`,
                     575,
@@ -245,7 +198,7 @@ const drawChart = (items, type, title) =>
     });
 
 // =====================================================
-// 2. ĐỊNH DẠNG TIÊU ĐỀ
+// 2. ĐỊNH DẠNG EXCEL
 // =====================================================
 
 const styleTitle = (cell, size = 14) => {
@@ -255,23 +208,12 @@ const styleTitle = (cell, size = 14) => {
         color: { argb: "FF6558D3" }
     };
 
-    cell.alignment = {
-        vertical: "middle"
-    };
+    cell.alignment = { vertical: "middle" };
 };
-
-// =====================================================
-// 3. TẠO EXCEL TABLE
-// =====================================================
 
 const addExcelTable = (
     worksheet,
-    {
-        name,
-        ref,
-        columns,
-        rows
-    }
+    { name, ref, columns, rows }
 ) => {
     const safeRows = rows.length
         ? rows
@@ -282,25 +224,18 @@ const addExcelTable = (
         ref,
         headerRow: true,
         totalsRow: false,
-
         style: {
             theme: "TableStyleMedium2",
             showRowStripes: true,
             showColumnStripes: false
         },
-
         columns: columns.map((column) => ({
             name: column,
             filterButton: true
         })),
-
         rows: safeRows
     });
 };
-
-// =====================================================
-// 4. ĐỊNH DẠNG CỘT TIỀN
-// =====================================================
 
 const formatMoneyColumn = (
     worksheet,
@@ -309,13 +244,12 @@ const formatMoneyColumn = (
     endRow
 ) => {
     for (let row = startRow; row <= endRow; row += 1) {
-        worksheet.getCell(row, column).numFmt =
-            '#,##0 "₫"';
+        worksheet.getCell(row, column).numFmt = '#,##0 "₫"';
     }
 };
 
 // =====================================================
-// 5. TẠO SHEET THỐNG KÊ
+// 3. SHEET THỐNG KÊ
 // =====================================================
 
 const createStatisticsSheet = async ({
@@ -323,7 +257,9 @@ const createStatisticsSheet = async ({
     report,
     chartTypes,
     fromDate,
-    toDate
+    toDate,
+    paymentMethodLabels,
+    paymentStatusLabels
 }) => {
     const worksheet = workbook.addWorksheet("ThongKe");
 
@@ -344,46 +280,34 @@ const createStatisticsSheet = async ({
         { width: 20 }
     ];
 
-    // Tiêu đề báo cáo
     worksheet.mergeCells("A1:L1");
-
     worksheet.getCell("A1").value =
         "BÁO CÁO THỐNG KÊ VIEWBOOKCINEMAS";
-
     styleTitle(worksheet.getCell("A1"), 18);
 
     worksheet.getCell("A1").alignment = {
         horizontal: "center",
         vertical: "middle"
     };
-
     worksheet.getRow(1).height = 35;
 
     worksheet.mergeCells("A2:L2");
-
     worksheet.getCell("A2").value =
         `Thời gian: ${fromDate || "Tất cả"} đến ${toDate || "Hiện tại"}`;
-
     worksheet.getCell("A2").font = {
         italic: true,
         color: { argb: "FF666666" }
     };
 
     worksheet.mergeCells("A3:L3");
-
     worksheet.getCell("A3").value =
         `Ngày xuất báo cáo: ${formatDateTime(new Date())}`;
-
     worksheet.getCell("A3").font = {
         italic: true,
         color: { argb: "FF666666" }
     };
 
     const summary = report.summary || {};
-
-    // -------------------------------------------------
-    // BẢNG 1: TỔNG QUAN
-    // -------------------------------------------------
 
     worksheet.getCell("A5").value = "1. TỔNG QUAN";
     styleTitle(worksheet.getCell("A5"), 14);
@@ -407,13 +331,12 @@ const createStatisticsSheet = async ({
         rows: summaryRows
     });
 
+    // Dữ liệu bắt đầu từ dòng 7:
+    // Dòng 7: Doanh thu đơn chưa hủy.
+    // Dòng 8-13: Các chỉ số đếm.
+    // Dòng 14-15: Các giá trị tiền.
     formatMoneyColumn(worksheet, 2, 7, 7);
-    formatMoneyColumn(worksheet, 2, 13, 13);
-    formatMoneyColumn(worksheet, 2, 14, 14);
-
-    // -------------------------------------------------
-    // CẤU HÌNH 4 BẢNG THỐNG KÊ
-    // -------------------------------------------------
+    formatMoneyColumn(worksheet, 2, 14, 15);
 
     const chartGroups = [
         {
@@ -421,7 +344,6 @@ const createStatisticsSheet = async ({
             title: "2. DOANH THU THEO THỜI GIAN",
             chartTitle: "Biểu đồ giao dịch thành công",
             type: chartTypes.revenue || "text",
-
             items: (report.revenueTrend || []).map((item) => ({
                 label: item.label,
                 value: Number(item.revenue) || 0
@@ -432,7 +354,6 @@ const createStatisticsSheet = async ({
             title: "3. PHƯƠNG THỨC THANH TOÁN",
             chartTitle: "Phương thức thanh toán",
             type: chartTypes.method || "text",
-
             items: (report.methodBreakdown || []).map((item) => ({
                 label: item.label,
                 value: Number(item.revenue) || 0
@@ -443,7 +364,6 @@ const createStatisticsSheet = async ({
             title: "4. TOP PHIM THEO DOANH THU",
             chartTitle: "Top phim theo doanh thu",
             type: chartTypes.movies || "text",
-
             items: (report.topMovies || []).map((item) => ({
                 label: item.name,
                 value: Number(item.revenue) || 0
@@ -454,7 +374,6 @@ const createStatisticsSheet = async ({
             title: "5. TOP RẠP THEO DOANH THU",
             chartTitle: "Top rạp theo doanh thu",
             type: chartTypes.cinemas || "text",
-
             items: (report.topCinemas || []).map((item) => ({
                 label: item.name,
                 value: Number(item.revenue) || 0
@@ -464,18 +383,9 @@ const createStatisticsSheet = async ({
 
     let currentRow = 17;
 
-    // -------------------------------------------------
-    // TẠO BẢNG VÀ BIỂU ĐỒ
-    // -------------------------------------------------
-
     for (const group of chartGroups) {
-        worksheet.getCell(`A${currentRow}`).value =
-            group.title;
-
-        styleTitle(
-            worksheet.getCell(`A${currentRow}`),
-            14
-        );
+        worksheet.getCell(`A${currentRow}`).value = group.title;
+        styleTitle(worksheet.getCell(`A${currentRow}`), 14);
 
         worksheet.getCell(`A${currentRow + 1}`).value =
             `Kiểu hiển thị: ${
@@ -493,7 +403,6 @@ const createStatisticsSheet = async ({
             name: group.name,
             ref: `A${tableStartRow}`,
             columns: ["STT", "Tên thống kê", "Doanh thu (VND)"],
-
             rows: group.items.length
                 ? group.items.map((item, index) => [
                     index + 1,
@@ -503,19 +412,15 @@ const createStatisticsSheet = async ({
                 : [["", "Không có dữ liệu", 0]]
         });
 
-        const dataStartRow = tableStartRow + 1;
-        const dataEndRow = tableStartRow + group.items.length;
-
         if (group.items.length) {
             formatMoneyColumn(
                 worksheet,
                 3,
-                dataStartRow,
-                dataEndRow
+                tableStartRow + 1,
+                tableStartRow + group.items.length
             );
         }
 
-        // Chèn ảnh biểu đồ nếu người dùng chọn biểu đồ.
         if (group.type !== "text") {
             const imageData = await drawChart(
                 group.items,
@@ -534,7 +439,6 @@ const createStatisticsSheet = async ({
                         col: 5,
                         row: currentRow
                     },
-
                     ext: {
                         width: 650,
                         height: 300
@@ -543,26 +447,14 @@ const createStatisticsSheet = async ({
             }
         }
 
-        // Chừa khoảng trống giữa các nhóm.
-        currentRow += Math.max(
-            group.items.length + 7,
-            13
-        );
+        currentRow += Math.max(group.items.length + 7, 13);
     }
-
-    // -------------------------------------------------
-    // BẢNG GIAO DỊCH GẦN ĐÂY
-    // -------------------------------------------------
 
     currentRow += 2;
 
     worksheet.getCell(`A${currentRow}`).value =
         "6. GIAO DỊCH GẦN ĐÂY";
-
-    styleTitle(
-        worksheet.getCell(`A${currentRow}`),
-        14
-    );
+    styleTitle(worksheet.getCell(`A${currentRow}`), 14);
 
     currentRow += 1;
 
@@ -571,7 +463,6 @@ const createStatisticsSheet = async ({
     addExcelTable(worksheet, {
         name: "GiaoDichGanDay",
         ref: `A${currentRow}`,
-
         columns: [
             "Mã giao dịch",
             "Mã đặt vé",
@@ -583,7 +474,6 @@ const createStatisticsSheet = async ({
             "Trạng thái giao dịch",
             "Trạng thái đơn"
         ],
-
         rows: recentTransactions.length
             ? recentTransactions.map((payment) => [
                 payment.paymentCode || "",
@@ -591,15 +481,14 @@ const createStatisticsSheet = async ({
                 payment.movie?.title || "",
                 payment.cinema?.name || "",
                 formatDateTime(payment.paymentDate),
-                payment.paymentMethod || "",
+                getPaymentMethod(payment, paymentMethodLabels),
                 Number(payment.amount) || 0,
-                payment.paymentStatus || "",
-                payment.bookingStatus || ""
+                getPaymentStatus(payment, paymentStatusLabels),
+                getBookingStatus(payment.bookingStatus)
             ])
             : [["", "", "Không có dữ liệu", "", "", "", 0, "", ""]]
     });
 
-    // Định dạng bảng giao dịch gần đây.
     if (recentTransactions.length) {
         formatMoneyColumn(
             worksheet,
@@ -609,18 +498,16 @@ const createStatisticsSheet = async ({
         );
     }
 
-    worksheet.views = [
-        {
-            state: "frozen",
-            ySplit: 5
-        }
-    ];
+    worksheet.views = [{
+        state: "frozen",
+        ySplit: 5
+    }];
 
     return worksheet;
 };
 
 // =====================================================
-// 6. TẠO SHEET TOÀN BỘ GIAO DỊCH
+// 4. SHEET TOÀN BỘ GIAO DỊCH
 // =====================================================
 
 const createTransactionSheet = ({
@@ -652,23 +539,13 @@ const createTransactionSheet = ({
             movie: payment.movie?.title || "",
             cinema: payment.cinema?.name || "",
             date: formatDateTime(payment.paymentDate),
-
-            method: getPaymentMethod(
-                payment,
-                paymentMethodLabels
-            ),
-
-            status: getPaymentStatus(
-                payment,
-                paymentStatusLabels
-            ),
-
+            method: getPaymentMethod(payment, paymentMethodLabels),
+            status: getPaymentStatus(payment, paymentStatusLabels),
             amount: Number(payment.amount) || 0,
-            bookingStatus: payment.bookingStatus || ""
+            bookingStatus: getBookingStatus(payment.bookingStatus)
         });
     });
 
-    // Định dạng tiêu đề.
     const header = worksheet.getRow(1);
 
     header.font = {
@@ -689,19 +566,17 @@ const createTransactionSheet = ({
 
     header.height = 28;
 
-    worksheet.views = [
-        {
-            state: "frozen",
-            ySplit: 1
-        }
-    ];
+    worksheet.views = [{
+        state: "frozen",
+        ySplit: 1
+    }];
+
+    worksheet.autoFilter = {
+        from: "A1",
+        to: "I1"
+    };
 
     if (transactions.length) {
-        worksheet.autoFilter = {
-            from: "A1",
-            to: "I1"
-        };
-
         formatMoneyColumn(
             worksheet,
             8,
@@ -714,7 +589,7 @@ const createTransactionSheet = ({
 };
 
 // =====================================================
-// 7. HÀM XUẤT EXCEL CHÍNH
+// 5. HÀM XUẤT EXCEL CHÍNH
 // =====================================================
 
 export const exportReportExcel = async ({
@@ -726,9 +601,7 @@ export const exportReportExcel = async ({
     paymentStatusLabels = {}
 }) => {
     if (!report) {
-        throw new Error(
-            "Không có dữ liệu báo cáo để xuất."
-        );
+        throw new Error("Không có dữ liệu báo cáo để xuất.");
     }
 
     const workbook = new ExcelJS.Workbook();
@@ -740,20 +613,19 @@ export const exportReportExcel = async ({
     workbook.subject = "Báo cáo thống kê";
     workbook.title = "Báo cáo ViewBookCinemas";
     workbook.company = "ViewBookCinemas";
-
     workbook.description =
         "Báo cáo doanh thu và hoạt động kinh doanh ViewBookCinemas";
 
-    // Sheet 1: Thống kê.
     await createStatisticsSheet({
         workbook,
         report,
         chartTypes,
         fromDate,
-        toDate
+        toDate,
+        paymentMethodLabels,
+        paymentStatusLabels
     });
 
-    // Sheet 2: Toàn bộ giao dịch.
     createTransactionSheet({
         workbook,
         report,
@@ -761,7 +633,6 @@ export const exportReportExcel = async ({
         paymentStatusLabels
     });
 
-    // Xuất file.
     const buffer = await workbook.xlsx.writeBuffer();
 
     const blob = new Blob([buffer], {
@@ -772,7 +643,6 @@ export const exportReportExcel = async ({
     const link = document.createElement("a");
 
     link.href = url;
-
     link.download =
         `viewbook-reports-${fromDate || "all"}-to-${toDate || "all"}.xlsx`;
 
