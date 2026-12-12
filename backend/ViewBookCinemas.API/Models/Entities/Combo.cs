@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ViewBookCinemas.API.Models.Entities
@@ -19,6 +20,8 @@ namespace ViewBookCinemas.API.Models.Entities
 
         [Column(TypeName = "decimal(10,2)")]
         public decimal Price { get; set; }
+
+        public int StockQuantity { get; set; } = 20;
 
         [StringLength(1000)]
         public string? ImageUrl { get; set; }

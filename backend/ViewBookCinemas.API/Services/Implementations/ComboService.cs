@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using ViewBookCinemas.API.Data;
 using ViewBookCinemas.API.Models.DTOs.Combo;
 using ViewBookCinemas.API.Models.Entities;
@@ -25,6 +26,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                     ComboName = combo.ComboName,
                     Description = combo.Description,
                     Price = combo.Price,
+                    StockQuantity = combo.StockQuantity,
                     ImageUrl = combo.ImageUrl,
                     Status = combo.Status,
                     StartDate = combo.StartDate,
@@ -44,6 +46,13 @@ namespace ViewBookCinemas.API.Services.Implementations
                     "Ngày kết thúc phải sau ngày bắt đầu."
                 );
             }
+
+            if (request.StockQuantity < 0)
+            {
+                throw new InvalidOperationException(
+                    "Số lượng tồn kho phải là số nguyên không âm."
+                );
+            }
         }
 
         private static ComboResponseDto MapToResponse(Combo combo)
@@ -54,6 +63,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 ComboName = combo.ComboName,
                 Description = combo.Description,
                 Price = combo.Price,
+                StockQuantity = combo.StockQuantity,
                 ImageUrl = combo.ImageUrl,
                 Status = combo.Status,
                 StartDate = combo.StartDate,
@@ -128,13 +138,13 @@ namespace ViewBookCinemas.API.Services.Implementations
                     : request.Description.Trim(),
 
                 Price = request.Price,
+                StockQuantity = request.StockQuantity,
 
                 ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl)
                     ? null
                     : request.ImageUrl.Trim(),
 
                 Status = request.Status,
-
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
 
@@ -169,13 +179,13 @@ namespace ViewBookCinemas.API.Services.Implementations
                 : request.Description.Trim();
 
             combo.Price = request.Price;
+            combo.StockQuantity = request.StockQuantity;
 
             combo.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl)
                 ? null
                 : request.ImageUrl.Trim();
 
             combo.Status = request.Status;
-
             combo.StartDate = request.StartDate;
             combo.EndDate = request.EndDate;
 

@@ -1,4 +1,5 @@
-﻿using System.Data;
+﻿
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using ViewBookCinemas.API.Data;
 using ViewBookCinemas.API.Models.DTOs.Booking;
@@ -242,7 +243,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 selectedProducts.Add((product, item.Value));
             }
 
-            // 5. Kiểm tra combo
+            // 5. Kiểm tra Combo và tồn kho
 
             var comboRequests = NormalizeItems(
                 request.Combos,
@@ -274,10 +275,17 @@ namespace ViewBookCinemas.API.Services.Implementations
                     );
                 }
 
+                if (combo.StockQuantity < item.Value)
+                {
+                    throw new InvalidOperationException(
+                        $"Combo \"{combo.ComboName}\" chỉ còn {combo.StockQuantity} phần trong kho."
+                    );
+                }
+
                 selectedCombos.Add((combo, item.Value));
             }
 
-            // 6. Tính tiền sản phẩm và combo
+            // 6. Tính tiền sản phẩm và Combo
 
             var productAmount = selectedProducts.Sum(
                 item => item.Product.Price * item.Quantity
@@ -461,7 +469,46 @@ namespace ViewBookCinemas.API.Services.Implementations
                 }
             }
 
-            // 11. Cập nhật lượt sử dụng khuyến mãi
+            // 11. Trừ tồn kho Combo bằng cập nhật có điều kiện
+
+            foreach (var item in selectedCombos)
+            {
+                var affectedRows = await _context.Set<Combo>()
+                    .Where(combo =>
+                        combo.ComboId == item.Combo.ComboId &&
+                        combo.Status == "Active" &&
+                        combo.StockQuantity >= item.Quantity &&
+                        (
+                            !combo.StartDate.HasValue ||
+                            combo.StartDate.Value <= now
+                        ) &&
+                        (
+                            !combo.EndDate.HasValue ||
+                            combo.EndDate.Value >= now
+                        )
+                    )
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(
+                                combo => combo.StockQuantity,
+                                combo => combo.StockQuantity - item.Quantity
+                            )
+                            .SetProperty(
+                                combo => combo.UpdatedAt,
+                                now
+                            ),
+                        cancellationToken
+                    );
+
+                if (affectedRows != 1)
+                {
+                    throw new InvalidOperationException(
+                        $"Combo \"{item.Combo.ComboName}\" vừa hết hàng hoặc không đủ số lượng."
+                    );
+                }
+            }
+
+            // 12. Cập nhật lượt sử dụng khuyến mãi
 
             if (promotion != null)
             {
@@ -497,7 +544,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 }
             }
 
-            // 12. Tạo booking
+            // 13. Tạo booking
 
             var bookingCode =
                 $"VBC-{now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
@@ -524,25 +571,21 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             await _context.SaveChangesAsync(cancellationToken);
 
-            // 13. Lưu ghế đã đặt
+            // 14. Lưu ghế đã đặt
 
             foreach (var seat in selectedSeats)
             {
-                var originalSeat = selectedSeats.First(
-                    item => item.SeatId == seat.SeatId
-                );
-
                 _context.BookingSeats.Add(new BookingSeat
                 {
                     BookingId = booking.BookingId,
-                    ShowtimeSeatId = originalSeat.ShowtimeSeatId,
+                    ShowtimeSeatId = seat.ShowtimeSeatId,
                     TicketPrice = showtime.BasePrice +
-                                  originalSeat.AdditionalPrice,
+                                  seat.AdditionalPrice,
                     CreatedAt = now
                 });
             }
 
-            // 14. Lưu sản phẩm đã chọn
+            // 15. Lưu sản phẩm đã chọn
 
             foreach (var item in selectedProducts)
             {
@@ -561,7 +604,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 15. Lưu combo đã chọn
+            // 16. Lưu Combo đã chọn
 
             foreach (var item in selectedCombos)
             {
@@ -580,7 +623,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 16. Lưu khuyến mãi đã sử dụng
+            // 17. Lưu khuyến mãi đã sử dụng
 
             if (promotion != null)
             {
@@ -593,7 +636,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 17. Lưu giao dịch thanh toán mô phỏng
+            // 18. Lưu giao dịch thanh toán mô phỏng
 
             var paymentCode =
                 $"VBC-PAY-{now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";

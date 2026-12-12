@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 
 namespace ViewBookCinemas.API.Models.DTOs.Combo
 {
@@ -14,6 +15,10 @@ namespace ViewBookCinemas.API.Models.DTOs.Combo
         [Range(typeof(decimal), "0.01", "99999999.99",
             ErrorMessage = "Giá combo phải lớn hơn 0.")]
         public decimal Price { get; set; }
+
+        [Range(0, int.MaxValue,
+            ErrorMessage = "Số lượng tồn kho phải là số nguyên không âm.")]
+        public int StockQuantity { get; set; } = 20;
 
         [StringLength(1000, ErrorMessage = "Đường dẫn hình ảnh không được vượt quá 1000 ký tự.")]
         public string? ImageUrl { get; set; }
