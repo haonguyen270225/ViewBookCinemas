@@ -3,125 +3,129 @@ import { useState } from "react";
 import { NavLink } from "react-router-dom";
 
 const menuGroups = [
-  {
-    title: "TỔNG QUAN",
-    items: [
-      {
-        label: "Dashboard",
-        path: "/admin",
-        icon: "bi-grid-1x2",
-      },
-    ],
-  },
-  {
-    title: "QUẢN LÝ NỘI DUNG",
-    items: [
-      {
-        label: "Phim",
-        path: "/admin/movies",
-        icon: "bi-film",
-      },
-      {
-        label: "Diễn viên",
-        path: "/admin/actors",
-        icon: "bi-person-video3",
-      },
-      {
-        label: "Thể loại",
-        path: "/admin/genres",
-        icon: "bi-tags",
-      },
-      {
-        label: "Rạp chiếu",
-        path: "/admin/cinemas",
-        icon: "bi-building",
-      },
-      {
-        label: "Phòng chiếu",
-        path: "/admin/rooms",
-        icon: "bi-display",
-      },
-      {
-        label: "Ghế ngồi",
-        path: "/admin/seats",
-        icon: "bi-grid-3x3",
-      },
-      {
-        label: "Lịch chiếu",
-        path: "/admin/showtimes",
-        icon: "bi-calendar-event",
-      },
-    ],
-  },
-  {
-    title: "QUẢN LÝ GIAO DỊCH",
-    items: [
-      {
-        label: "Đặt vé",
-        path: "/admin/bookings",
-        icon: "bi-ticket-perforated",
-      },
-      {
-        label: "Vé xem phim",
-        path: "/admin/tickets",
-        icon: "bi-ticket",
-      },
-      {
-        label: "Thanh toán",
-        path: "/admin/payments",
-        icon: "bi-credit-card",
-      },
-    ],
-  },
-  {
-    title: "QUẢN LÝ DỊCH VỤ",
-    items: [
-      {
-        label: "Khách hàng",
-        path: "/admin/customers",
-        icon: "bi-people",
-      },
-      {
-        label: "Sản phẩm",
-        path: "/admin/products",
-        icon: "bi-box-seam",
-      },
-      {
-        label: "Danh mục",
-        path: "/admin/categories",
-        icon: "bi-collection",
-      },
-      {
-        label: "Combo",
-        path: "/admin/combos",
-        icon: "bi-basket",
-      },
-      {
-        label: "Khuyến mãi",
-        path: "/admin/promotions",
-        icon: "bi-gift",
-      },
-    ],
-  },
-  {
-    title: "HỆ THỐNG",
-    items: [
-      {
-        label: "Báo cáo",
-        path: "/admin/reports",
-        icon: "bi-bar-chart",
-      },
-      {
-        label: "Cài đặt",
-        path: "/admin/settings",
-        icon: "bi-gear",
-      },
-    ],
-  },
+    {
+        title: "TỔNG QUAN",
+        items: [
+            {
+                label: "Dashboard",
+                path: "/admin",
+                icon: "bi-grid-1x2"
+            }
+        ]
+    },
+    {
+        title: "QUẢN LÝ NỘI DUNG",
+        items: [
+            {
+                label: "Phim",
+                path: "/admin/movies",
+                icon: "bi-film"
+            },
+            {
+                label: "Diễn viên",
+                path: "/admin/actors",
+                icon: "bi-person-video3"
+            },
+            {
+                label: "Thể loại",
+                path: "/admin/genres",
+                icon: "bi-tags"
+            },
+            {
+                label: "Rạp chiếu",
+                path: "/admin/cinemas",
+                icon: "bi-building"
+            },
+            {
+                label: "Phòng chiếu",
+                path: "/admin/rooms",
+                icon: "bi-display"
+            },
+            {
+                label: "Ghế ngồi",
+                path: "/admin/seats",
+                icon: "bi-grid-3x3"
+            },
+            {
+                label: "Lịch chiếu",
+                path: "/admin/showtimes",
+                icon: "bi-calendar-event"
+            }
+        ]
+    },
+    {
+        title: "QUẢN LÝ GIAO DỊCH",
+        items: [
+            {
+                label: "Đặt vé",
+                path: "/admin/bookings",
+                icon: "bi-ticket-perforated"
+            },
+            {
+                label: "Vé xem phim",
+                path: "/admin/tickets",
+                icon: "bi-ticket"
+            },
+            {
+                label: "Thanh toán",
+                path: "/admin/payments",
+                icon: "bi-credit-card"
+            }
+        ]
+    },
+    {
+        title: "QUẢN LÝ DỊCH VỤ",
+        items: [
+            {
+                label: "Khách hàng",
+                path: "/admin/customers",
+                icon: "bi-people"
+            },
+            {
+                label: "Tài khoản",
+                path: "/admin/accounts",
+                icon: "bi-person-gear"
+            },
+            {
+                label: "Sản phẩm",
+                path: "/admin/products",
+                icon: "bi-box-seam"
+            },
+            {
+                label: "Danh mục",
+                path: "/admin/categories",
+                icon: "bi-collection"
+            },
+            {
+                label: "Combo",
+                path: "/admin/combos",
+                icon: "bi-basket"
+            },
+            {
+                label: "Khuyến mãi",
+                path: "/admin/promotions",
+                icon: "bi-gift"
+            }
+        ]
+    },
+    {
+        title: "HỆ THỐNG",
+        items: [
+            {
+                label: "Báo cáo",
+                path: "/admin/reports",
+                icon: "bi-bar-chart"
+            },
+            {
+                label: "Cài đặt",
+                path: "/admin/settings",
+                icon: "bi-gear"
+            }
+        ]
+    }
 ];
 
 function AdminSidebar({ isOpen, onNavigate }) {
-    // Tất cả nhóm menu mặc định đóng khi vào Admin hoặc tải lại trang
     const [openGroups, setOpenGroups] = useState(() => {
         return Object.fromEntries(
             menuGroups.map((group) => [group.title, false])
@@ -137,7 +141,6 @@ function AdminSidebar({ isOpen, onNavigate }) {
 
     return (
         <aside className={`admin-sidebar ${isOpen ? "is-open" : ""}`}>
-            {/* Logo */}
             <div className="admin-sidebar-brand">
                 <div className="admin-brand-icon">
                     <i className="bi bi-camera-reels-fill"></i>
@@ -149,7 +152,6 @@ function AdminSidebar({ isOpen, onNavigate }) {
                 </div>
             </div>
 
-            {/* Menu */}
             <div className="admin-sidebar-menu">
                 {menuGroups.map((group, index) => {
                     const isExpanded = openGroups[group.title];
@@ -165,7 +167,9 @@ function AdminSidebar({ isOpen, onNavigate }) {
                             <button
                                 type="button"
                                 className="admin-menu-title admin-menu-group-toggle"
-                                onClick={() => handleToggleGroup(group.title)}
+                                onClick={() =>
+                                    handleToggleGroup(group.title)
+                                }
                                 aria-expanded={isExpanded}
                                 aria-controls={menuId}
                             >
@@ -180,7 +184,6 @@ function AdminSidebar({ isOpen, onNavigate }) {
                                 ></i>
                             </button>
 
-                            {/* Wrapper luôn tồn tại để tạo hiệu ứng đóng/mở */}
                             <div
                                 id={menuId}
                                 className={`admin-menu-items-wrapper ${
@@ -213,7 +216,6 @@ function AdminSidebar({ isOpen, onNavigate }) {
                 })}
             </div>
 
-            {/* Footer */}
             <div className="admin-sidebar-footer">
                 <div className="admin-sidebar-footer-icon">
                     <i className="bi bi-shield-check"></i>

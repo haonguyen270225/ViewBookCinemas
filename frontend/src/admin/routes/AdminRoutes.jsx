@@ -16,6 +16,7 @@ import AdminPayments from "../pages/payments/AdminPayments.jsx";
 import AdminProducts from "../pages/products/AdminProducts.jsx";
 import AdminCombos from "../pages/combos/AdminCombos.jsx";
 import AdminCustomers from "../pages/customers/AdminCustomers.jsx";
+import AdminAccounts from "../pages/accounts/AdminAccounts.jsx";
 import AdminPromotions from "../pages/promotions/AdminPromotions.jsx";
 import AdminCategories from "../pages/categories/AdminCategories.jsx";
 import AdminReports from "../pages/reports/AdminReports.jsx";
@@ -38,7 +39,10 @@ function AdminRoutes() {
                 <Route path="bookings" element={<AdminBookings />} />
                 <Route path="tickets" element={<AdminTickets />} />
                 <Route path="payments" element={<AdminPayments />} />
+
                 <Route path="customers" element={<AdminCustomers />} />
+                <Route path="accounts" element={<AdminAccounts />} />
+
                 <Route path="products" element={<AdminProducts />} />
                 <Route path="categories" element={<AdminCategories />} />
                 <Route path="combos" element={<AdminCombos />} />
