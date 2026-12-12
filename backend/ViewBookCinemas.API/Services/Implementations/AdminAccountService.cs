@@ -1,4 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using ViewBookCinemas.API.Data;
 using ViewBookCinemas.API.Models.DTOs.AdminAccount;
 using ViewBookCinemas.API.Models.Entities;
@@ -9,10 +12,14 @@ namespace ViewBookCinemas.API.Services.Implementations
     public class AdminAccountService : IAdminAccountService
     {
         private readonly ApplicationDbContext _context;
+        private readonly IPasswordHasher<User> _passwordHasher;
 
-        public AdminAccountService(ApplicationDbContext context)
+        public AdminAccountService(
+            ApplicationDbContext context,
+            IPasswordHasher<User> passwordHasher)
         {
             _context = context;
+            _passwordHasher = passwordHasher;
         }
 
         public async Task<List<AdminAccountResponseDto>> GetAllAccountsAsync(
@@ -332,6 +339,45 @@ namespace ViewBookCinemas.API.Services.Implementations
             return MapToResponse(user);
         }
 
+        public async Task<ResetAdminAccountPasswordResponseDto?>
+            ResetAccountPasswordAsync(
+                int userId,
+                CancellationToken cancellationToken)
+        {
+            var user = await _context.Users
+                .Include(item => item.Role)
+                .FirstOrDefaultAsync(
+                    item => item.UserId == userId,
+                    cancellationToken);
+
+            if (user == null)
+            {
+                return null;
+            }
+
+            if (user.Status != "Active")
+            {
+                throw new InvalidOperationException(
+                    "Không thể đặt lại mật khẩu cho tài khoản đang bị khóa.");
+            }
+
+            string temporaryPassword = GenerateTemporaryPassword();
+
+            user.PasswordHash = _passwordHasher.HashPassword(
+                user,
+                temporaryPassword);
+
+            user.UpdatedAt = DateTime.Now;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return new ResetAdminAccountPasswordResponseDto
+            {
+                Account = MapToResponse(user),
+                TemporaryPassword = temporaryPassword
+            };
+        }
+
         private async Task EnsureAnotherActiveAdminExistsAsync(
             CancellationToken cancellationToken)
         {
@@ -348,6 +394,45 @@ namespace ViewBookCinemas.API.Services.Implementations
                 throw new InvalidOperationException(
                     "Không thể thực hiện thao tác vì hệ thống phải có ít nhất một Admin đang hoạt động.");
             }
+        }
+
+        private static string GenerateTemporaryPassword()
+        {
+            const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+            const string lower = "abcdefghijkmnopqrstuvwxyz";
+            const string digits = "23456789";
+            const string special = "!@#$";
+
+            string all = upper + lower + digits + special;
+            var password = new char[14];
+
+            password[0] = upper[
+                RandomNumberGenerator.GetInt32(upper.Length)];
+
+            password[1] = lower[
+                RandomNumberGenerator.GetInt32(lower.Length)];
+
+            password[2] = digits[
+                RandomNumberGenerator.GetInt32(digits.Length)];
+
+            password[3] = special[
+                RandomNumberGenerator.GetInt32(special.Length)];
+
+            for (int i = 4; i < password.Length; i++)
+            {
+                password[i] = all[
+                    RandomNumberGenerator.GetInt32(all.Length)];
+            }
+
+            for (int i = password.Length - 1; i > 0; i--)
+            {
+                int j = RandomNumberGenerator.GetInt32(i + 1);
+
+                (password[i], password[j]) =
+                    (password[j], password[i]);
+            }
+
+            return new string(password);
         }
 
         private static string NormalizeStatus(string status)

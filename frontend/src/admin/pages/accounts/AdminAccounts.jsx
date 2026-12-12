@@ -5,8 +5,10 @@ import {
     getAdminAccounts,
     getAdminAccountStatistics,
     getAdminAccountRoles,
+    updateAdminAccount,
     updateAdminAccountRole,
-    updateAdminAccountStatus
+    updateAdminAccountStatus,
+    resetAdminAccountPassword
 } from "../../../services/adminAccountService.js";
 
 import "./AdminAccounts.css";
@@ -17,6 +19,17 @@ const INITIAL_STATISTICS = {
     inactive: 0,
     newToday: 0,
     roles: []
+};
+
+const EMPTY_FORM = {
+    username: "",
+    fullName: "",
+    email: "",
+    phoneNumber: "",
+    dateOfBirth: "",
+    gender: "",
+    avatarUrl: "",
+    address: ""
 };
 
 const formatDate = (value) => {
@@ -54,6 +67,46 @@ const getGenderLabel = (gender) => {
     return "Chưa cập nhật";
 };
 
+const isValidImageUrl = (value) => {
+    if (!value?.trim()) return true;
+
+    try {
+        const url = new URL(value.trim());
+        return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+        return false;
+    }
+};
+
+function Avatar({ account, onClick, large = false }) {
+    return (
+        <button
+            type="button"
+            className={`admin-account-avatar-button ${large ? "large" : ""}`}
+            onClick={onClick}
+            title="Xem ảnh đại diện"
+            aria-label={`Xem ảnh đại diện của ${account.fullName || account.username}`}
+        >
+            <span className="admin-account-avatar">
+                {account.avatarUrl ? (
+                    <img
+                        src={account.avatarUrl}
+                        alt={account.fullName || account.username}
+                        onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                        }}
+                    />
+                ) : (
+                    <i className="bi bi-person-fill"></i>
+                )}
+            </span>
+            <span className="admin-account-avatar-zoom">
+                <i className="bi bi-zoom-in"></i>
+            </span>
+        </button>
+    );
+}
+
 function AdminAccounts() {
     const [accounts, setAccounts] = useState([]);
     const [statistics, setStatistics] = useState(INITIAL_STATISTICS);
@@ -68,6 +121,16 @@ function AdminAccounts() {
     const [selectedRole, setSelectedRole] = useState("");
 
     const [selectedAccount, setSelectedAccount] = useState(null);
+    const [editingAccount, setEditingAccount] = useState(null);
+    const [editForm, setEditForm] = useState(EMPTY_FORM);
+    const [isSaving, setIsSaving] = useState(false);
+
+    const [previewImage, setPreviewImage] = useState("");
+    const [imagePreviewError, setImagePreviewError] = useState(false);
+
+    const [temporaryPassword, setTemporaryPassword] = useState("");
+    const [resetAccount, setResetAccount] = useState(null);
+    const [isResetting, setIsResetting] = useState(false);
 
     const loadData = useCallback(async () => {
         setIsLoading(true);
@@ -98,6 +161,21 @@ function AdminAccounts() {
         loadData();
     }, [loadData]);
 
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                setPreviewImage("");
+                setEditingAccount(null);
+                setSelectedAccount(null);
+                setTemporaryPassword("");
+                setResetAccount(null);
+            }
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, []);
+
     const filteredAccounts = useMemo(() => {
         const keyword = searchTerm.trim().toLocaleLowerCase("vi");
 
@@ -119,6 +197,31 @@ function AdminAccounts() {
             return matchesKeyword && matchesStatus && matchesRole;
         });
     }, [accounts, searchTerm, selectedStatus, selectedRole]);
+
+    const refreshStatistics = async () => {
+        try {
+            const result = await getAdminAccountStatistics();
+            setStatistics(result || INITIAL_STATISTICS);
+        } catch (error) {
+            console.error("Không thể cập nhật thống kê:", error);
+        }
+    };
+
+    const replaceAccount = (updatedAccount) => {
+        setAccounts((current) =>
+            current.map((item) =>
+                item.userId === updatedAccount.userId
+                    ? updatedAccount
+                    : item
+            )
+        );
+
+        setSelectedAccount((current) =>
+            current?.userId === updatedAccount.userId
+                ? updatedAccount
+                : current
+        );
+    };
 
     const handleClearFilters = () => {
         setSearchTerm("");
@@ -151,20 +254,7 @@ function AdminAccounts() {
                 roleId
             );
 
-            setAccounts((current) =>
-                current.map((item) =>
-                    item.userId === account.userId
-                        ? updatedAccount
-                        : item
-                )
-            );
-
-            if (
-                selectedAccount?.userId === account.userId
-            ) {
-                setSelectedAccount(updatedAccount);
-            }
-
+            replaceAccount(updatedAccount);
             await refreshStatistics();
 
             alert("Cập nhật vai trò tài khoản thành công.");
@@ -196,20 +286,7 @@ function AdminAccounts() {
                 nextStatus
             );
 
-            setAccounts((current) =>
-                current.map((item) =>
-                    item.userId === account.userId
-                        ? updatedAccount
-                        : item
-                )
-            );
-
-            if (
-                selectedAccount?.userId === account.userId
-            ) {
-                setSelectedAccount(updatedAccount);
-            }
-
+            replaceAccount(updatedAccount);
             await refreshStatistics();
 
             alert(
@@ -224,21 +301,123 @@ function AdminAccounts() {
         }
     };
 
-    const refreshStatistics = async () => {
-        try {
-            const result = await getAdminAccountStatistics();
-            setStatistics(result || INITIAL_STATISTICS);
-        } catch (error) {
-            console.error("Không thể cập nhật thống kê:", error);
+    const handleOpenEdit = (account) => {
+        setEditingAccount(account);
+
+        setEditForm({
+            username: account.username || "",
+            fullName: account.fullName || "",
+            email: account.email || "",
+            phoneNumber: account.phoneNumber || "",
+            dateOfBirth: account.dateOfBirth || "",
+            gender: account.gender || "",
+            avatarUrl: account.avatarUrl || "",
+            address: account.address || ""
+        });
+
+        setImagePreviewError(false);
+    };
+
+    const handleFormChange = (event) => {
+        const { name, value } = event.target;
+
+        setEditForm((current) => ({
+            ...current,
+            [name]: value
+        }));
+
+        if (name === "avatarUrl") {
+            setImagePreviewError(false);
         }
     };
 
-    const handleOpenDetail = (account) => {
-        setSelectedAccount(account);
+    const handleSaveAccount = async (event) => {
+        event.preventDefault();
+
+        if (!editingAccount) return;
+
+        if (!isValidImageUrl(editForm.avatarUrl)) {
+            alert("URL ảnh phải bắt đầu bằng http:// hoặc https://.");
+            return;
+        }
+
+        if (editForm.avatarUrl.length > 500) {
+            alert("URL ảnh không được vượt quá 500 ký tự.");
+            return;
+        }
+
+        setIsSaving(true);
+
+        try {
+            const payload = {
+                username: editForm.username.trim(),
+                fullName: editForm.fullName.trim(),
+                email: editForm.email.trim(),
+                phoneNumber: editForm.phoneNumber.trim() || null,
+                dateOfBirth: editForm.dateOfBirth || null,
+                gender: editForm.gender || null,
+                avatarUrl: editForm.avatarUrl.trim() || null,
+                address: editForm.address.trim() || null
+            };
+
+            const updatedAccount = await updateAdminAccount(
+                editingAccount.userId,
+                payload
+            );
+
+            replaceAccount(updatedAccount);
+            setEditingAccount(null);
+
+            alert(
+                "Cập nhật tài khoản thành công. Ảnh đại diện đã được lưu vào hồ sơ tài khoản."
+            );
+        } catch (error) {
+            alert(error.message || "Không thể cập nhật tài khoản.");
+        } finally {
+            setIsSaving(false);
+        }
     };
 
-    const handleCloseDetail = () => {
-        setSelectedAccount(null);
+    const handleResetPassword = async (account) => {
+        const confirmed = window.confirm(
+            `Bạn có chắc muốn đặt lại mật khẩu cho tài khoản "${account.username}"?\n\nMật khẩu hiện tại sẽ không còn sử dụng được.`
+        );
+
+        if (!confirmed) return;
+
+        setIsResetting(true);
+        setResetAccount(account);
+        setTemporaryPassword("");
+
+        try {
+            const result = await resetAdminAccountPassword(account.userId);
+
+            setTemporaryPassword(result.temporaryPassword || "");
+
+            if (result.account) {
+                replaceAccount(result.account);
+            }
+        } catch (error) {
+            setResetAccount(null);
+            alert(error.message || "Không thể đặt lại mật khẩu.");
+        } finally {
+            setIsResetting(false);
+        }
+    };
+
+    const handleCopyPassword = async () => {
+        try {
+            await navigator.clipboard.writeText(temporaryPassword);
+            alert("Đã sao chép mật khẩu tạm thời.");
+        } catch {
+            alert("Không thể sao chép tự động. Vui lòng chọn và sao chép mật khẩu.");
+        }
+    };
+
+    const handleOpenImage = (url) => {
+        if (!url) return;
+
+        setPreviewImage(url);
     };
 
     if (isLoading) {
@@ -275,8 +454,8 @@ function AdminAccounts() {
                 <div>
                     <h3>Quản lý tài khoản</h3>
                     <p>
-                        Quản lý tài khoản người dùng, phân quyền và kiểm soát
-                        quyền truy cập hệ thống ViewBookCinemas.
+                        Quản lý thông tin, ảnh đại diện, phân quyền và mật khẩu
+                        tài khoản ViewBookCinemas.
                     </p>
                 </div>
 
@@ -290,7 +469,6 @@ function AdminAccounts() {
                 </button>
             </div>
 
-            {/* Statistics */}
             <div className="admin-accounts-statistics">
                 <div className="admin-account-stat-card">
                     <div className="admin-account-stat-icon blue">
@@ -333,7 +511,6 @@ function AdminAccounts() {
                 </div>
             </div>
 
-            {/* Role statistics */}
             <section className="admin-accounts-role-section">
                 <div className="admin-accounts-section-heading">
                     <div>
@@ -370,7 +547,6 @@ function AdminAccounts() {
                 </div>
             </section>
 
-            {/* Account list */}
             <section className="admin-panel admin-accounts-panel">
                 <div className="admin-accounts-toolbar">
                     <div className="admin-accounts-search">
@@ -415,10 +591,7 @@ function AdminAccounts() {
                         >
                             <option value="">Tất cả vai trò</option>
                             {roles.map((role) => (
-                                <option
-                                    key={role.roleId}
-                                    value={role.roleId}
-                                >
+                                <option key={role.roleId} value={role.roleId}>
                                     {getRoleLabel(role.roleName)}
                                 </option>
                             ))}
@@ -465,16 +638,12 @@ function AdminAccounts() {
                                 <tr key={account.userId}>
                                     <td>
                                         <div className="admin-account-user">
-                                            <div className="admin-account-avatar">
-                                                {account.avatarUrl ? (
-                                                    <img
-                                                        src={account.avatarUrl}
-                                                        alt={account.fullName}
-                                                    />
-                                                ) : (
-                                                    <i className="bi bi-person-fill"></i>
-                                                )}
-                                            </div>
+                                            <Avatar
+                                                account={account}
+                                                onClick={() =>
+                                                    handleOpenImage(account.avatarUrl)
+                                                }
+                                            />
 
                                             <div>
                                                 <strong>
@@ -549,10 +718,36 @@ function AdminAccounts() {
                                                 className="view"
                                                 title="Xem chi tiết"
                                                 onClick={() =>
-                                                    handleOpenDetail(account)
+                                                    setSelectedAccount(account)
                                                 }
                                             >
                                                 <i className="bi bi-eye"></i>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                className="edit"
+                                                title="Chỉnh sửa tài khoản"
+                                                onClick={() =>
+                                                    handleOpenEdit(account)
+                                                }
+                                            >
+                                                <i className="bi bi-pencil-square"></i>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                className="password"
+                                                title="Reset mật khẩu"
+                                                disabled={
+                                                    updatingId === account.userId ||
+                                                    account.status !== "Active"
+                                                }
+                                                onClick={() =>
+                                                    handleResetPassword(account)
+                                                }
+                                            >
+                                                <i className="bi bi-key"></i>
                                             </button>
 
                                             <button
@@ -605,47 +800,44 @@ function AdminAccounts() {
                 </div>
             </section>
 
-            {/* Account detail */}
             {selectedAccount && (
                 <div
-                    className="admin-account-detail-overlay"
+                    className="admin-account-overlay"
                     onMouseDown={(event) => {
                         if (event.target === event.currentTarget) {
-                            handleCloseDetail();
+                            setSelectedAccount(null);
                         }
                     }}
                 >
-                    <section className="admin-account-detail-modal">
-                        <div className="admin-account-detail-header">
+                    <section className="admin-account-modal">
+                        <div className="admin-account-modal-header">
                             <div>
                                 <h4>Thông tin tài khoản</h4>
                                 <p>Chi tiết tài khoản trong hệ thống</p>
                             </div>
-
                             <button
                                 type="button"
-                                onClick={handleCloseDetail}
+                                onClick={() => setSelectedAccount(null)}
                                 aria-label="Đóng"
                             >
                                 <i className="bi bi-x-lg"></i>
                             </button>
                         </div>
 
-                        <div className="admin-account-detail-body">
-                            <div className="admin-account-detail-profile">
-                                <div className="admin-account-detail-avatar">
-                                    {selectedAccount.avatarUrl ? (
-                                        <img
-                                            src={selectedAccount.avatarUrl}
-                                            alt={selectedAccount.fullName}
-                                        />
-                                    ) : (
-                                        <i className="bi bi-person-fill"></i>
-                                    )}
-                                </div>
+                        <div className="admin-account-modal-body">
+                            <div className="admin-account-profile">
+                                <Avatar
+                                    account={selectedAccount}
+                                    large
+                                    onClick={() =>
+                                        handleOpenImage(selectedAccount.avatarUrl)
+                                    }
+                                />
 
                                 <div>
-                                    <h5>{selectedAccount.fullName || "Chưa cập nhật"}</h5>
+                                    <h5>
+                                        {selectedAccount.fullName || "Chưa cập nhật"}
+                                    </h5>
                                     <span>@{selectedAccount.username}</span>
                                     <span
                                         className={`admin-account-status ${
@@ -681,11 +873,15 @@ function AdminAccounts() {
                                 </div>
                                 <div>
                                     <span>Ngày sinh</span>
-                                    <strong>{formatDate(selectedAccount.dateOfBirth)}</strong>
+                                    <strong>
+                                        {formatDate(selectedAccount.dateOfBirth)}
+                                    </strong>
                                 </div>
                                 <div>
                                     <span>Giới tính</span>
-                                    <strong>{getGenderLabel(selectedAccount.gender)}</strong>
+                                    <strong>
+                                        {getGenderLabel(selectedAccount.gender)}
+                                    </strong>
                                 </div>
                                 <div>
                                     <span>Ngày tạo</span>
@@ -697,7 +893,9 @@ function AdminAccounts() {
                                 </div>
                                 <div className="full">
                                     <span>Địa chỉ</span>
-                                    <strong>{selectedAccount.address || "Chưa cập nhật"}</strong>
+                                    <strong>
+                                        {selectedAccount.address || "Chưa cập nhật"}
+                                    </strong>
                                 </div>
                                 <div>
                                     <span>Xác thực email</span>
@@ -710,12 +908,316 @@ function AdminAccounts() {
                             </div>
                         </div>
 
-                        <div className="admin-account-detail-footer">
+                        <div className="admin-account-modal-footer">
                             <button
                                 type="button"
-                                onClick={handleCloseDetail}
+                                className="secondary"
+                                onClick={() => setSelectedAccount(null)}
                             >
                                 Đóng
+                            </button>
+                            <button
+                                type="button"
+                                className="primary"
+                                onClick={() => handleOpenEdit(selectedAccount)}
+                            >
+                                <i className="bi bi-pencil-square"></i>
+                                Chỉnh sửa
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            )}
+
+            {editingAccount && (
+                <div
+                    className="admin-account-overlay"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget && !isSaving) {
+                            setEditingAccount(null);
+                        }
+                    }}
+                >
+                    <section className="admin-account-modal admin-account-edit-modal">
+                        <div className="admin-account-modal-header">
+                            <div>
+                                <h4>Chỉnh sửa tài khoản</h4>
+                                <p>
+                                    Cập nhật thông tin và ảnh đại diện tài khoản
+                                    #{editingAccount.userId}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setEditingAccount(null)}
+                                disabled={isSaving}
+                                aria-label="Đóng"
+                            >
+                                <i className="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSaveAccount}>
+                            <div className="admin-account-modal-body">
+                                <div className="admin-account-edit-avatar">
+                                    <div className="admin-account-edit-avatar-preview">
+                                        {editForm.avatarUrl && !imagePreviewError ? (
+                                            <img
+                                                src={editForm.avatarUrl}
+                                                alt="Xem trước ảnh đại diện"
+                                                onError={() =>
+                                                    setImagePreviewError(true)
+                                                }
+                                            />
+                                        ) : (
+                                            <i className="bi bi-person-fill"></i>
+                                        )}
+                                    </div>
+
+                                    <div className="admin-account-edit-avatar-info">
+                                        <strong>Ảnh đại diện</strong>
+                                        <span>
+                                            Nhập URL ảnh để xem trước trước khi lưu.
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="admin-account-image-edit-button"
+                                            onClick={() =>
+                                                document
+                                                    .getElementById("adminAvatarUrl")
+                                                    ?.focus()
+                                            }
+                                        >
+                                            <i className="bi bi-pencil-square"></i>
+                                            Chỉnh sửa ảnh
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="admin-account-form-grid">
+                                    <label>
+                                        <span>Tên đăng nhập *</span>
+                                        <input
+                                            name="username"
+                                            value={editForm.username}
+                                            onChange={handleFormChange}
+                                            minLength={4}
+                                            maxLength={50}
+                                            required
+                                        />
+                                    </label>
+
+                                    <label>
+                                        <span>Họ và tên *</span>
+                                        <input
+                                            name="fullName"
+                                            value={editForm.fullName}
+                                            onChange={handleFormChange}
+                                            maxLength={100}
+                                            required
+                                        />
+                                    </label>
+
+                                    <label>
+                                        <span>Email *</span>
+                                        <input
+                                            type="email"
+                                            name="email"
+                                            value={editForm.email}
+                                            onChange={handleFormChange}
+                                            maxLength={150}
+                                            required
+                                        />
+                                    </label>
+
+                                    <label>
+                                        <span>Số điện thoại</span>
+                                        <input
+                                            name="phoneNumber"
+                                            value={editForm.phoneNumber}
+                                            onChange={handleFormChange}
+                                            maxLength={15}
+                                        />
+                                    </label>
+
+                                    <label>
+                                        <span>Ngày sinh</span>
+                                        <input
+                                            type="date"
+                                            name="dateOfBirth"
+                                            value={editForm.dateOfBirth}
+                                            onChange={handleFormChange}
+                                        />
+                                    </label>
+
+                                    <label>
+                                        <span>Giới tính</span>
+                                        <select
+                                            name="gender"
+                                            value={editForm.gender}
+                                            onChange={handleFormChange}
+                                        >
+                                            <option value="">Chưa cập nhật</option>
+                                            <option value="Male">Nam</option>
+                                            <option value="Female">Nữ</option>
+                                            <option value="Other">Khác</option>
+                                        </select>
+                                    </label>
+
+                                    <label className="full">
+                                        <span>URL ảnh đại diện</span>
+                                        <input
+                                            id="adminAvatarUrl"
+                                            name="avatarUrl"
+                                            type="url"
+                                            value={editForm.avatarUrl}
+                                            onChange={handleFormChange}
+                                            maxLength={500}
+                                            placeholder="https://example.com/avatar.jpg"
+                                        />
+                                        <small>
+                                            Chỉ hỗ trợ URL HTTP/HTTPS, tối đa 500 ký tự.
+                                        </small>
+                                        {editForm.avatarUrl && imagePreviewError && (
+                                            <small className="error">
+                                                Không tải được ảnh. Hãy kiểm tra lại URL.
+                                            </small>
+                                        )}
+                                    </label>
+
+                                    <label className="full">
+                                        <span>Địa chỉ</span>
+                                        <textarea
+                                            name="address"
+                                            value={editForm.address}
+                                            onChange={handleFormChange}
+                                            maxLength={500}
+                                            rows={3}
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div className="admin-account-modal-footer">
+                                <button
+                                    type="button"
+                                    className="secondary"
+                                    disabled={isSaving}
+                                    onClick={() => setEditingAccount(null)}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="primary"
+                                    disabled={isSaving}
+                                >
+                                    {isSaving ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm"></span>
+                                            Đang lưu...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <i className="bi bi-check-lg"></i>
+                                            Lưu thay đổi
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
+
+            {previewImage && (
+                <div
+                    className="admin-account-image-overlay"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) {
+                            setPreviewImage("");
+                        }
+                    }}
+                >
+                    <button
+                        type="button"
+                        className="admin-account-image-close"
+                        onClick={() => setPreviewImage("")}
+                        aria-label="Đóng ảnh"
+                    >
+                        <i className="bi bi-x-lg"></i>
+                    </button>
+                    <img src={previewImage} alt="Ảnh đại diện kích thước lớn" />
+                </div>
+            )}
+
+            {resetAccount && (
+                <div className="admin-account-overlay">
+                    <section className="admin-account-modal admin-account-password-modal">
+                        <div className="admin-account-modal-header">
+                            <div>
+                                <h4>Reset mật khẩu thành công</h4>
+                                <p>
+                                    Tài khoản: {resetAccount.username}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setResetAccount(null);
+                                    setTemporaryPassword("");
+                                }}
+                                aria-label="Đóng"
+                            >
+                                <i className="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+
+                        <div className="admin-account-modal-body">
+                            {isResetting ? (
+                                <p>Đang tạo mật khẩu tạm thời...</p>
+                            ) : (
+                                <>
+                                    <div className="admin-account-password-notice">
+                                        <i className="bi bi-shield-lock"></i>
+                                        <span>
+                                            Mật khẩu cũ đã bị thay thế. Hãy sao chép
+                                            và gửi mật khẩu tạm thời cho người dùng
+                                            qua kênh an toàn.
+                                        </span>
+                                    </div>
+
+                                    <label className="admin-account-password-field">
+                                        <span>Mật khẩu tạm thời</span>
+                                        <input
+                                            type="text"
+                                            readOnly
+                                            value={temporaryPassword}
+                                        />
+                                    </label>
+                                </>
+                            )}
+                        </div>
+
+                        <div className="admin-account-modal-footer">
+                            <button
+                                type="button"
+                                className="secondary"
+                                onClick={() => {
+                                    setResetAccount(null);
+                                    setTemporaryPassword("");
+                                }}
+                            >
+                                Đóng
+                            </button>
+                            <button
+                                type="button"
+                                className="primary"
+                                disabled={!temporaryPassword}
+                                onClick={handleCopyPassword}
+                            >
+                                <i className="bi bi-clipboard"></i>
+                                Sao chép mật khẩu
                             </button>
                         </div>
                     </section>

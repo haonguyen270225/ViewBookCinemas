@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ViewBookCinemas.API.Models.DTOs.AdminAccount;
@@ -29,7 +30,6 @@ namespace ViewBookCinemas.API.Controllers
                 : null;
         }
 
-        // GET: api/admin/accounts
         [HttpGet]
         public async Task<IActionResult> GetAllAccounts(
             [FromQuery] string? keyword,
@@ -47,7 +47,6 @@ namespace ViewBookCinemas.API.Controllers
             return Ok(accounts);
         }
 
-        // GET: api/admin/accounts/statistics
         [HttpGet("statistics")]
         public async Task<IActionResult> GetStatistics(
             CancellationToken cancellationToken)
@@ -59,7 +58,6 @@ namespace ViewBookCinemas.API.Controllers
             return Ok(statistics);
         }
 
-        // GET: api/admin/accounts/roles
         [HttpGet("roles")]
         public async Task<IActionResult> GetRoles(
             CancellationToken cancellationToken)
@@ -70,7 +68,6 @@ namespace ViewBookCinemas.API.Controllers
             return Ok(roles);
         }
 
-        // GET: api/admin/accounts/1
         [HttpGet("{userId:int}")]
         public async Task<IActionResult> GetAccountById(
             int userId,
@@ -92,7 +89,6 @@ namespace ViewBookCinemas.API.Controllers
             return Ok(account);
         }
 
-        // PUT: api/admin/accounts/1
         [HttpPut("{userId:int}")]
         public async Task<IActionResult> UpdateAccount(
             int userId,
@@ -133,7 +129,6 @@ namespace ViewBookCinemas.API.Controllers
             }
         }
 
-        // PATCH: api/admin/accounts/1/role
         [HttpPatch("{userId:int}/role")]
         public async Task<IActionResult> UpdateAccountRole(
             int userId,
@@ -185,7 +180,6 @@ namespace ViewBookCinemas.API.Controllers
             }
         }
 
-        // PATCH: api/admin/accounts/1/status
         [HttpPatch("{userId:int}/status")]
         public async Task<IActionResult> UpdateAccountStatus(
             int userId,
@@ -231,6 +225,38 @@ namespace ViewBookCinemas.API.Controllers
             catch (ArgumentException exception)
             {
                 return BadRequest(new
+                {
+                    message = exception.Message
+                });
+            }
+        }
+
+        // POST: api/admin/accounts/1/reset-password
+        [HttpPost("{userId:int}/reset-password")]
+        public async Task<IActionResult> ResetAccountPassword(
+            int userId,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result =
+                    await _adminAccountService.ResetAccountPasswordAsync(
+                        userId,
+                        cancellationToken);
+
+                if (result == null)
+                {
+                    return NotFound(new
+                    {
+                        message = "Không tìm thấy tài khoản."
+                    });
+                }
+
+                return Ok(result);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Conflict(new
                 {
                     message = exception.Message
                 });

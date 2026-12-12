@@ -1,4 +1,5 @@
-﻿using ViewBookCinemas.API.Models.DTOs.AdminAccount;
+﻿
+using ViewBookCinemas.API.Models.DTOs.AdminAccount;
 
 namespace ViewBookCinemas.API.Services.Interfaces
 {
@@ -35,6 +36,10 @@ namespace ViewBookCinemas.API.Services.Interfaces
             int userId,
             string status,
             int currentAdminId,
+            CancellationToken cancellationToken);
+
+        Task<ResetAdminAccountPasswordResponseDto?> ResetAccountPasswordAsync(
+            int userId,
             CancellationToken cancellationToken);
     }
 }

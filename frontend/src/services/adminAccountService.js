@@ -1,3 +1,4 @@
+
 import api from "./api.js";
 
 const handleError = (error) => {
@@ -84,6 +85,18 @@ export const updateAdminAccountStatus = async (userId, status) => {
         const response = await api.patch(
             `/admin/accounts/${userId}/status`,
             { status }
+        );
+
+        return response.data;
+    } catch (error) {
+        handleError(error);
+    }
+};
+
+export const resetAdminAccountPassword = async (userId) => {
+    try {
+        const response = await api.post(
+            `/admin/accounts/${userId}/reset-password`
         );
 
         return response.data;
