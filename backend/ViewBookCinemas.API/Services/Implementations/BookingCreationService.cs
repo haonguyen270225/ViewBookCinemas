@@ -395,7 +395,6 @@ namespace ViewBookCinemas.API.Services.Implementations
             }
 
             // 9. Đặt ghế bằng cập nhật có điều kiện
-            // Giúp ngăn hai khách đặt cùng một ghế.
 
             foreach (var seat in selectedSeats)
             {
@@ -573,19 +572,46 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             // 14. Lưu ghế đã đặt
 
-            foreach (var seat in selectedSeats)
-            {
-                _context.BookingSeats.Add(new BookingSeat
+            var bookingSeats = selectedSeats
+                .Select(seat => new BookingSeat
                 {
                     BookingId = booking.BookingId,
                     ShowtimeSeatId = seat.ShowtimeSeatId,
                     TicketPrice = showtime.BasePrice +
                                   seat.AdditionalPrice,
                     CreatedAt = now
-                });
-            }
+                })
+                .ToList();
 
-            // 15. Lưu sản phẩm đã chọn
+            _context.BookingSeats.AddRange(bookingSeats);
+
+            // Lưu trước để lấy BookingSeatId cho từng vé.
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // 15. Tạo vé tương ứng với từng ghế
+
+            var tickets = bookingSeats
+                .Select(bookingSeat =>
+                {
+                    var ticketCode =
+                        $"VBC-TKT-{Guid.NewGuid().ToString("N")[..24].ToUpperInvariant()}";
+
+                    return new Ticket
+                    {
+                        BookingSeatId = bookingSeat.BookingSeatId,
+                        TicketCode = ticketCode,
+                        QRCode = ticketCode,
+                        IssuedAt = now,
+                        TicketStatus = "Valid",
+                        CreatedAt = now
+                    };
+                })
+                .ToList();
+
+            _context.Tickets.AddRange(tickets);
+
+            // 16. Lưu sản phẩm đã chọn
 
             foreach (var item in selectedProducts)
             {
@@ -604,7 +630,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 16. Lưu Combo đã chọn
+            // 17. Lưu Combo đã chọn
 
             foreach (var item in selectedCombos)
             {
@@ -623,7 +649,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 17. Lưu khuyến mãi đã sử dụng
+            // 18. Lưu khuyến mãi đã sử dụng
 
             if (promotion != null)
             {
@@ -636,7 +662,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 });
             }
 
-            // 18. Lưu giao dịch thanh toán mô phỏng
+            // 19. Lưu giao dịch thanh toán mô phỏng
 
             var paymentCode =
                 $"VBC-PAY-{now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
@@ -657,6 +683,8 @@ namespace ViewBookCinemas.API.Services.Implementations
                 PaidAt = now,
                 CreatedAt = now
             });
+
+            // Lưu vé, sản phẩm, combo, khuyến mãi và thanh toán.
 
             await _context.SaveChangesAsync(cancellationToken);
 
