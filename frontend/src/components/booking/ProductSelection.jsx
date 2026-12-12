@@ -1,7 +1,4 @@
-
 import { useMemo, useState } from "react";
-
-import productCategories from "../../data/productCategories.js";
 
 import "./ProductSelection.css";
 
@@ -26,7 +23,7 @@ const categoryIcons = {
 };
 
 const getCategoryIcon = (categoryName) => {
-    const name = categoryName.toLowerCase();
+    const name = String(categoryName || "").toLowerCase();
 
     if (name.includes("bắp")) return categoryIcons.popcorn;
     if (name.includes("nước")) return categoryIcons.drinks;
@@ -44,6 +41,7 @@ function ProductSelection({
     onChangeProductQuantity,
     onChangeComboQuantity,
     products = [],
+    categories = [],
     combos = []
 }) {
     const [selectedCategoryId, setSelectedCategoryId] = useState("all");
@@ -91,7 +89,7 @@ function ProductSelection({
             : selectedCategoryId === "combos"
                 ? categoryIcons.combos
                 : getCategoryIcon(
-                    productCategories.find(
+                    categories.find(
                         (category) =>
                             Number(category.categoryId) ===
                             Number(selectedCategoryId)
@@ -176,8 +174,8 @@ function ProductSelection({
                         Tất cả
                     </button>
 
-                    {productCategories
-                        .filter((category) => category.status)
+                    {categories
+                        .filter((category) => category.status === true)
                         .map((category) => (
                             <button
                                 type="button"

@@ -1,4 +1,3 @@
-
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
@@ -19,8 +18,7 @@ import { getMovieById } from "../../services/movieService.js";
 import { getCinemaById } from "../../services/cinemaService.js";
 import { getRoomById } from "../../services/roomService.js";
 import { getSeatsByRoomId } from "../../services/seatService.js";
-import { getActiveCombos } from "../../services/comboService.js";
-import { getActiveProducts } from "../../services/productService.js";
+import { getBookingCatalog } from "../../services/bookingCatalogService.js";
 
 import {
     createBooking,
@@ -77,6 +75,8 @@ function Booking() {
 
     const [activeProducts, setActiveProducts] = useState([]);
 
+    const [activeProductCategories, setActiveProductCategories] = useState([]);
+
     const [activeCombos, setActiveCombos] = useState([]);
 
     const [roomSeats, setRoomSeats] = useState([]);
@@ -112,6 +112,7 @@ function Booking() {
 
             setBookingData(null);
             setActiveProducts([]);
+            setActiveProductCategories([]);
             setActiveCombos([]);
             setRoomSeats([]);
             setBookedSeatIds([]);
@@ -174,13 +175,11 @@ function Booking() {
                 const [
                     seatsData,
                     bookedIds,
-                    availableCombos,
-                    availableProducts
+                    bookingCatalog
                 ] = await Promise.all([
                     getSeatsByRoomId(selectedShowtime.roomId),
                     getBookedSeatIdsByShowtimeId(selectedShowtime.id),
-                    getActiveCombos(),
-                    getActiveProducts()
+                    getBookingCatalog()
                 ]);
 
                 if (!isMounted) return;
@@ -208,16 +207,16 @@ function Booking() {
                     Array.isArray(bookedIds) ? bookedIds : []
                 );
 
-                setActiveCombos(
-                    Array.isArray(availableCombos)
-                        ? availableCombos
-                        : []
+                setActiveProductCategories(
+                    bookingCatalog.categories
                 );
 
                 setActiveProducts(
-                    Array.isArray(availableProducts)
-                        ? availableProducts
-                        : []
+                    bookingCatalog.products
+                );
+
+                setActiveCombos(
+                    bookingCatalog.combos
                 );
             } catch (error) {
                 console.error("Không thể tải dữ liệu đặt vé:", error);
@@ -525,9 +524,19 @@ function Booking() {
     //=================== Kiểm tra tồn kho mới nhất ========================
 
     const validateLatestProductStock = async () => {
-        const latestProducts = await getActiveProducts();
+        const bookingCatalog = await getBookingCatalog();
+
+        const latestProducts = bookingCatalog.products;
+
+        setActiveProductCategories(
+            bookingCatalog.categories
+        );
 
         setActiveProducts(latestProducts);
+
+        setActiveCombos(
+            bookingCatalog.combos
+        );
 
         for (const [productId, quantity] of Object.entries(
             selectedProductQuantities
@@ -834,6 +843,7 @@ function Booking() {
                                             handleChangeComboQuantity
                                         }
                                         products={activeProducts}
+                                        categories={activeProductCategories}
                                         combos={activeCombos}
                                     />
                                 </div>
