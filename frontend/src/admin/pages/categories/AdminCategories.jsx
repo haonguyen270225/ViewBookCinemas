@@ -3,13 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
     getCategories,
+    getCategoryStatistics,
     createCategory,
     updateCategory,
     updateCategoryStatus,
     deleteCategory
 } from "../../../services/productCategoryService.js";
-
-import { getProducts } from "../../../services/productService.js";
 
 import "./AdminCategories.css";
 
@@ -19,16 +18,21 @@ const EMPTY_FORM = {
     status: true
 };
 
-const normalizeName = (value) => {
-    return String(value || "")
+const normalizeName = (value) =>
+    String(value || "")
         .trim()
         .normalize("NFC")
         .toLocaleLowerCase("vi");
-};
 
 function AdminCategories() {
     const [categories, setCategories] = useState([]);
-    const [products, setProducts] = useState([]);
+
+    const [statistics, setStatistics] = useState({
+        total: 0,
+        active: 0,
+        inactive: 0,
+        products: 0
+    });
 
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
@@ -41,57 +45,42 @@ function AdminCategories() {
     const [formData, setFormData] = useState({ ...EMPTY_FORM });
 
     const [isSaving, setIsSaving] = useState(false);
+    const [processingId, setProcessingId] = useState(null);
 
-    // Tải dữ liệu
-    const loadData = () => {
+    //====================================================
+    // Tải dữ liệu từ Backend
+    //====================================================
+
+    const loadData = async () => {
         setIsLoading(true);
         setErrorMessage("");
 
         try {
-            setCategories(getCategories());
+            const [categoryData, statisticsData] = await Promise.all([
+                getCategories(),
+                getCategoryStatistics()
+            ]);
+
+            setCategories(categoryData);
+            setStatistics(statisticsData);
         } catch (error) {
+            console.error("Không thể tải dữ liệu danh mục:", error);
             setErrorMessage(
                 error.message || "Không thể tải danh sách danh mục."
             );
+        } finally {
+            setIsLoading(false);
         }
-
-        getProducts()
-            .then(setProducts)
-            .catch((error) => {
-                console.error("Không thể tải sản phẩm:", error);
-            })
-            .finally(() => {
-                setIsLoading(false);
-            });
     };
 
     useEffect(() => {
         loadData();
     }, []);
 
-    // Đếm số sản phẩm thuộc danh mục
-    const getProductCount = (categoryId) => {
-        return products.filter(
-            (product) => Number(product.categoryId) === Number(categoryId)
-        ).length;
-    };
-
-    // Thống kê
-    const statistics = useMemo(() => ({
-        total: categories.length,
-
-        active: categories.filter(
-            (category) => category.status === true
-        ).length,
-
-        inactive: categories.filter(
-            (category) => category.status === false
-        ).length,
-
-        products: products.length
-    }), [categories, products]);
-
+    //====================================================
     // Tìm kiếm và lọc
+    //====================================================
+
     const filteredCategories = useMemo(() => {
         const keyword = searchTerm.trim().toLocaleLowerCase("vi");
 
@@ -119,14 +108,20 @@ function AdminCategories() {
             );
     }, [categories, searchTerm, selectedStatus]);
 
+    //====================================================
     // Mở form thêm
+    //====================================================
+
     const handleOpenCreate = () => {
         setEditingCategory(null);
         setFormData({ ...EMPTY_FORM });
         setIsModalOpen(true);
     };
 
+    //====================================================
     // Mở form chỉnh sửa
+    //====================================================
+
     const handleOpenEdit = (category) => {
         setEditingCategory(category);
 
@@ -139,7 +134,10 @@ function AdminCategories() {
         setIsModalOpen(true);
     };
 
+    //====================================================
     // Đóng form
+    //====================================================
+
     const handleCloseModal = () => {
         if (isSaving) return;
 
@@ -148,7 +146,10 @@ function AdminCategories() {
         setFormData({ ...EMPTY_FORM });
     };
 
+    //====================================================
     // Thay đổi form
+    //====================================================
+
     const handleChange = (event) => {
         const { name, value } = event.target;
 
@@ -158,14 +159,22 @@ function AdminCategories() {
         }));
     };
 
-    // Thêm hoặc cập nhật
-    const handleSubmit = (event) => {
+    //====================================================
+    // Thêm hoặc cập nhật danh mục
+    //====================================================
+
+    const handleSubmit = async (event) => {
         event.preventDefault();
 
         const categoryName = formData.categoryName.trim();
 
         if (!categoryName) {
             alert("Vui lòng nhập tên danh mục.");
+            return;
+        }
+
+        if (categoryName.length > 100) {
+            alert("Tên danh mục không được vượt quá 100 ký tự.");
             return;
         }
 
@@ -185,33 +194,29 @@ function AdminCategories() {
         setIsSaving(true);
 
         try {
+            const payload = {
+                ...formData,
+                categoryName
+            };
+
             if (editingCategory) {
-                const updatedCategory = updateCategory(
+                await updateCategory(
                     editingCategory.categoryId,
-                    {
-                        ...formData,
-                        categoryName
-                    }
+                    payload
                 );
 
-                setCategories((current) =>
-                    current.map((category) =>
-                        String(category.categoryId) ===
-                        String(updatedCategory.categoryId)
-                            ? updatedCategory
-                            : category
-                    )
-                );
+                alert("Cập nhật danh mục thành công.");
             } else {
-                const newCategory = createCategory({
-                    ...formData,
-                    categoryName
-                });
+                await createCategory(payload);
 
-                setCategories((current) => [...current, newCategory]);
+                alert("Thêm danh mục thành công.");
             }
 
-            handleCloseModal();
+            setIsModalOpen(false);
+            setEditingCategory(null);
+            setFormData({ ...EMPTY_FORM });
+
+            await loadData();
         } catch (error) {
             alert(error.message || "Không thể lưu danh mục.");
         } finally {
@@ -219,8 +224,11 @@ function AdminCategories() {
         }
     };
 
+    //====================================================
     // Bật / tắt trạng thái
-    const handleToggleStatus = (category) => {
+    //====================================================
+
+    const handleToggleStatus = async (category) => {
         const nextStatus = !category.status;
 
         const action = nextStatus
@@ -233,28 +241,34 @@ function AdminCategories() {
 
         if (!confirmed) return;
 
+        setProcessingId(category.categoryId);
+
         try {
-            const updatedCategory = updateCategoryStatus(
+            await updateCategoryStatus(
                 category.categoryId,
                 nextStatus
             );
 
-            setCategories((current) =>
-                current.map((item) =>
-                    String(item.categoryId) ===
-                    String(updatedCategory.categoryId)
-                        ? updatedCategory
-                        : item
-                )
+            await loadData();
+
+            alert(
+                nextStatus
+                    ? "Kích hoạt danh mục thành công."
+                    : "Đã ngừng sử dụng danh mục."
             );
         } catch (error) {
             alert(error.message || "Không thể cập nhật trạng thái.");
+        } finally {
+            setProcessingId(null);
         }
     };
 
+    //====================================================
     // Xóa danh mục
-    const handleDelete = (category) => {
-        const productCount = getProductCount(category.categoryId);
+    //====================================================
+
+    const handleDelete = async (category) => {
+        const productCount = Number(category.productCount) || 0;
 
         if (productCount > 0) {
             alert(
@@ -269,26 +283,33 @@ function AdminCategories() {
 
         if (!confirmed) return;
 
-        try {
-            deleteCategory(category.categoryId, products);
+        setProcessingId(category.categoryId);
 
-            setCategories((current) =>
-                current.filter(
-                    (item) =>
-                        String(item.categoryId) !==
-                        String(category.categoryId)
-                )
-            );
+        try {
+            await deleteCategory(category.categoryId);
+
+            await loadData();
+
+            alert("Xóa danh mục thành công.");
         } catch (error) {
             alert(error.message || "Không thể xóa danh mục.");
+        } finally {
+            setProcessingId(null);
         }
     };
 
+    //====================================================
     // Xóa bộ lọc
+    //====================================================
+
     const handleClearFilters = () => {
         setSearchTerm("");
         setSelectedStatus("Tất cả");
     };
+
+    //====================================================
+    // Loading
+    //====================================================
 
     if (isLoading) {
         return (
@@ -300,6 +321,10 @@ function AdminCategories() {
             </div>
         );
     }
+
+    //====================================================
+    // Error
+    //====================================================
 
     if (errorMessage) {
         return (
@@ -317,6 +342,10 @@ function AdminCategories() {
             </div>
         );
     }
+
+    //====================================================
+    // Giao diện chính
+    //====================================================
 
     return (
         <div className="admin-categories">
@@ -402,6 +431,7 @@ function AdminCategories() {
                         <label htmlFor="categoryStatusFilter">
                             Trạng thái
                         </label>
+
                         <select
                             id="categoryStatusFilter"
                             value={selectedStatus}
@@ -479,7 +509,7 @@ function AdminCategories() {
 
                                         <td>
                                             <span className="admin-category-count">
-                                                {getProductCount(category.categoryId)}
+                                                {category.productCount}
                                             </span>
                                         </td>
 
@@ -503,6 +533,7 @@ function AdminCategories() {
                                                     type="button"
                                                     className="edit"
                                                     title="Chỉnh sửa"
+                                                    disabled={processingId !== null}
                                                     onClick={() =>
                                                         handleOpenEdit(category)
                                                     }
@@ -522,6 +553,7 @@ function AdminCategories() {
                                                             ? "Ngừng sử dụng"
                                                             : "Kích hoạt"
                                                     }
+                                                    disabled={processingId !== null}
                                                     onClick={() =>
                                                         handleToggleStatus(category)
                                                     }
@@ -539,6 +571,7 @@ function AdminCategories() {
                                                     type="button"
                                                     className="delete"
                                                     title="Xóa danh mục"
+                                                    disabled={processingId !== null}
                                                     onClick={() =>
                                                         handleDelete(category)
                                                     }
@@ -615,6 +648,7 @@ function AdminCategories() {
                                 <label htmlFor="categoryName">
                                     Tên danh mục *
                                 </label>
+
                                 <input
                                     id="categoryName"
                                     name="categoryName"
@@ -631,6 +665,7 @@ function AdminCategories() {
                                 <label htmlFor="categoryDescription">
                                     Mô tả
                                 </label>
+
                                 <textarea
                                     id="categoryDescription"
                                     name="description"
@@ -638,6 +673,7 @@ function AdminCategories() {
                                     onChange={handleChange}
                                     placeholder="Nhập mô tả danh mục..."
                                     rows={4}
+                                    maxLength={500}
                                 />
                             </div>
 
@@ -645,6 +681,7 @@ function AdminCategories() {
                                 <label htmlFor="categoryStatus">
                                     Trạng thái
                                 </label>
+
                                 <select
                                     id="categoryStatus"
                                     name="status"

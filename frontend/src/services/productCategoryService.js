@@ -1,230 +1,197 @@
 
-import categoriesData from "../data/productCategories.js";
+import api from "./api.js";
 
-const STORAGE_KEY = "viewbook-admin-product-categories";
+//====================================================
+// Chuẩn hóa lỗi từ Backend
+//====================================================
 
-// Lưu danh sách danh mục
-const saveCategories = (categories) => {
+const getErrorMessage = (error) => {
+    const data = error.response?.data;
+
+    if (data?.message) return data.message;
+    if (data?.title) return data.title;
+
+    if (data?.errors) {
+        const messages = Object.values(data.errors).flat();
+        if (messages.length > 0) return messages[0];
+    }
+
+    return error.message || "Không thể xử lý danh mục sản phẩm.";
+};
+
+//====================================================
+// Chuẩn hóa dữ liệu Backend -> Frontend
+//====================================================
+
+const normalizeCategory = (category) => {
+    if (!category) return null;
+
+    return {
+        categoryId: category.categoryId,
+        categoryName: category.categoryName || "",
+        description: category.description || "",
+        status: Boolean(category.status),
+        productCount: Number(category.productCount) || 0,
+        createdAt: category.createdAt || null,
+        updatedAt: category.updatedAt || null
+    };
+};
+
+//====================================================
+// Chuẩn hóa dữ liệu Frontend -> Backend
+//====================================================
+
+const buildCategoryRequest = (data) => ({
+    categoryName: String(data.categoryName || "").trim(),
+    description: String(data.description || "").trim(),
+    status: Boolean(data.status)
+});
+
+//====================================================
+// Lấy danh sách danh mục
+//====================================================
+
+export const getCategories = async (filters = {}) => {
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(categories));
-        return true;
-    } catch (error) {
-        console.error("Không thể lưu danh mục:", error);
-        throw new Error("Không thể lưu dữ liệu danh mục.");
-    }
-};
+        const params = {};
 
-// Khởi tạo danh sách danh mục
-export const getCategories = () => {
-    const savedCategories = localStorage.getItem(STORAGE_KEY);
-
-    if (savedCategories !== null) {
-        try {
-            const parsed = JSON.parse(savedCategories);
-
-            if (!Array.isArray(parsed)) {
-                throw new Error("Dữ liệu danh mục không hợp lệ.");
-            }
-
-            return parsed.map((category) => ({
-                ...category,
-                status: category.status !== false
-            }));
-        } catch (error) {
-            console.error("Không thể đọc danh mục:", error);
-            throw new Error("Dữ liệu danh mục trong trình duyệt không hợp lệ.");
+        if (filters.keyword?.trim()) {
+            params.keyword = filters.keyword.trim();
         }
+
+        if (filters.status === true) {
+            params.status = "Active";
+        } else if (filters.status === false) {
+            params.status = "Inactive";
+        }
+
+        const response = await api.get("/product-categories", { params });
+
+        if (!Array.isArray(response.data)) {
+            throw new Error("Danh sách danh mục từ Backend không hợp lệ.");
+        }
+
+        return response.data.map(normalizeCategory);
+    } catch (error) {
+        console.error("Không thể tải danh sách danh mục:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    const initialCategories = categoriesData.map((category) => ({
-        ...category,
-        status: category.status !== false
-    }));
-
-    saveCategories(initialCategories);
-
-    return initialCategories;
 };
 
-// Lấy danh mục đang hoạt động
-export const getActiveCategories = () => {
-    return getCategories().filter((category) => category.status === true);
-};
-
+//====================================================
 // Lấy danh mục theo ID
-export const getCategoryById = (id) => {
-    return (
-        getCategories().find(
-            (category) => String(category.categoryId) === String(id)
-        ) || null
-    );
-};
+//====================================================
 
-// Chuẩn hóa tên danh mục
-const normalizeName = (value) => {
-    return String(value || "")
-        .trim()
-        .normalize("NFC")
-        .toLocaleLowerCase("vi");
-};
+export const getCategoryById = async (id) => {
+    try {
+        const response = await api.get(
+            `/product-categories/${Number(id)}`
+        );
 
-// Kiểm tra dữ liệu danh mục
-const validateCategory = (data, categories, currentId = null) => {
-    const categoryName = String(data?.categoryName || "").trim();
-
-    if (!categoryName) {
-        throw new Error("Vui lòng nhập tên danh mục.");
-    }
-
-    if (categoryName.length > 100) {
-        throw new Error("Tên danh mục không được vượt quá 100 ký tự.");
-    }
-
-    const duplicated = categories.some(
-        (category) =>
-            normalizeName(category.categoryName) === normalizeName(categoryName) &&
-            String(category.categoryId) !== String(currentId)
-    );
-
-    if (duplicated) {
-        throw new Error("Tên danh mục đã tồn tại.");
-    }
-
-    if (typeof data.status !== "boolean") {
-        throw new Error("Trạng thái danh mục không hợp lệ.");
+        return normalizeCategory(response.data);
+    } catch (error) {
+        console.error("Không thể tải danh mục:", error);
+        throw new Error(getErrorMessage(error));
     }
 };
 
+//====================================================
+// Lấy danh sách danh mục đang hoạt động
+//====================================================
+
+export const getActiveCategories = async () => {
+    return getCategories({ status: true });
+};
+
+//====================================================
 // Thêm danh mục
-export const createCategory = (categoryData) => {
-    const categories = getCategories();
+//====================================================
 
-    validateCategory(categoryData, categories);
+export const createCategory = async (categoryData) => {
+    try {
+        const response = await api.post(
+            "/product-categories",
+            buildCategoryRequest(categoryData)
+        );
 
-    const newId =
-        Math.max(
-            0,
-            ...categories.map((category) => Number(category.categoryId) || 0)
-        ) + 1;
-
-    const newCategory = {
-        categoryId: newId,
-        categoryName: categoryData.categoryName.trim(),
-        description: String(categoryData.description || "").trim(),
-        status: categoryData.status,
-        createdAt: new Date().toISOString()
-    };
-
-    saveCategories([...categories, newCategory]);
-
-    return newCategory;
-};
-
-// Cập nhật danh mục
-export const updateCategory = (id, categoryData) => {
-    const categories = getCategories();
-
-    const existingCategory = categories.find(
-        (category) => String(category.categoryId) === String(id)
-    );
-
-    if (!existingCategory) {
-        throw new Error("Không tìm thấy danh mục cần cập nhật.");
+        return normalizeCategory(response.data);
+    } catch (error) {
+        console.error("Không thể tạo danh mục:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    validateCategory(categoryData, categories, id);
-
-    const updatedCategory = {
-        ...existingCategory,
-        categoryName: categoryData.categoryName.trim(),
-        description: String(categoryData.description || "").trim(),
-        status: categoryData.status,
-        updatedAt: new Date().toISOString()
-    };
-
-    const updatedCategories = categories.map((category) =>
-        String(category.categoryId) === String(id)
-            ? updatedCategory
-            : category
-    );
-
-    saveCategories(updatedCategories);
-
-    return updatedCategory;
 };
 
-// Bật / tắt danh mục
-export const updateCategoryStatus = (id, status) => {
+//====================================================
+// Cập nhật danh mục
+//====================================================
+
+export const updateCategory = async (id, categoryData) => {
+    try {
+        const response = await api.put(
+            `/product-categories/${Number(id)}`,
+            buildCategoryRequest(categoryData)
+        );
+
+        return normalizeCategory(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật danh mục:", error);
+        throw new Error(getErrorMessage(error));
+    }
+};
+
+//====================================================
+// Cập nhật trạng thái danh mục
+//====================================================
+
+export const updateCategoryStatus = async (id, status) => {
     if (typeof status !== "boolean") {
         throw new Error("Trạng thái danh mục không hợp lệ.");
     }
 
-    const categories = getCategories();
-
-    const existingCategory = categories.find(
-        (category) => String(category.categoryId) === String(id)
-    );
-
-    if (!existingCategory) {
-        throw new Error("Không tìm thấy danh mục.");
-    }
-
-    const updatedCategories = categories.map((category) =>
-        String(category.categoryId) === String(id)
-            ? {
-                ...category,
-                status,
-                updatedAt: new Date().toISOString()
-            }
-            : category
-    );
-
-    saveCategories(updatedCategories);
-
-    return updatedCategories.find(
-        (category) => String(category.categoryId) === String(id)
-    );
-};
-
-// Xóa danh mục
-// products được truyền từ trang quản lý để tránh phụ thuộc vòng với productService.
-export const deleteCategory = (id, products = []) => {
-    const categories = getCategories();
-
-    const existingCategory = categories.find(
-        (category) => String(category.categoryId) === String(id)
-    );
-
-    if (!existingCategory) {
-        throw new Error("Không tìm thấy danh mục cần xóa.");
-    }
-
-    const relatedProducts = products.filter(
-        (product) => Number(product.categoryId) === Number(id)
-    );
-
-    if (relatedProducts.length > 0) {
-        throw new Error(
-            `Không thể xóa danh mục "${existingCategory.categoryName}" vì đang được sử dụng bởi ${relatedProducts.length} sản phẩm. Hãy chuyển các sản phẩm sang danh mục khác trước.`
+    try {
+        const response = await api.patch(
+            `/product-categories/${Number(id)}/status`,
+            { status }
         );
+
+        return normalizeCategory(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật trạng thái:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    const updatedCategories = categories.filter(
-        (category) => String(category.categoryId) !== String(id)
-    );
-
-    saveCategories(updatedCategories);
-
-    return true;
 };
 
-// Thống kê danh mục
-export const getCategoryStatistics = () => {
-    const categories = getCategories();
+//====================================================
+// Xóa danh mục
+//====================================================
 
-    return {
-        total: categories.length,
-        active: categories.filter((category) => category.status).length,
-        inactive: categories.filter((category) => !category.status).length
-    };
+export const deleteCategory = async (id) => {
+    try {
+        await api.delete(`/product-categories/${Number(id)}`);
+        return true;
+    } catch (error) {
+        console.error("Không thể xóa danh mục:", error);
+        throw new Error(getErrorMessage(error));
+    }
+};
+
+//====================================================
+// Thống kê danh mục
+//====================================================
+
+export const getCategoryStatistics = async () => {
+    try {
+        const response = await api.get("/product-categories/statistics");
+        const data = response.data;
+
+        return {
+            total: Number(data?.totalCategories) || 0,
+            active: Number(data?.activeCategories) || 0,
+            inactive: Number(data?.inactiveCategories) || 0,
+            products: Number(data?.totalProducts) || 0
+        };
+    } catch (error) {
+        console.error("Không thể tải thống kê danh mục:", error);
+        throw new Error(getErrorMessage(error));
+    }
 };
