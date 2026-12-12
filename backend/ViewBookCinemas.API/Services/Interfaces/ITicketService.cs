@@ -12,6 +12,10 @@ namespace ViewBookCinemas.API.Services.Interfaces
             DateTime? toDate = null
         );
 
+        Task<List<TicketResponseDto>> GetMyTicketsAsync(
+            int userId
+        );
+
         Task<TicketResponseDto?> GetTicketByIdAsync(
             int ticketId
         );

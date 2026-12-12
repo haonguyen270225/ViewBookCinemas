@@ -1,9 +1,7 @@
-
 import api from "./api.js";
 
 //========================= Helpers =========================
 
-// Backend: Valid -> Frontend: Unused
 const mapTicketStatus = (status) => {
     const normalizedStatus = String(status || "").trim().toLowerCase();
 
@@ -24,9 +22,12 @@ const mapTicketStatus = (status) => {
     }
 };
 
-// Chuyển dữ liệu vé từ Backend sang cấu trúc Frontend.
 const mapTicketFromApi = (ticket) => {
     if (!ticket) return null;
+
+    const normalizedStatus = String(
+        ticket.ticketStatus || ""
+    ).trim().toLowerCase();
 
     return {
         ticketId: ticket.ticketId,
@@ -38,6 +39,17 @@ const mapTicketFromApi = (ticket) => {
 
         ticketStatus: mapTicketStatus(ticket.ticketStatus),
 
+        // Dùng cho TicketCard.
+        status:
+            normalizedStatus === "valid" || normalizedStatus === "unused"
+                ? "valid"
+                : normalizedStatus === "used"
+                    ? "used"
+                    : normalizedStatus === "cancelled" ||
+                        normalizedStatus === "canceled"
+                        ? "cancelled"
+                        : "expired",
+
         bookingId: ticket.bookingId,
         bookingCode: ticket.bookingCode,
         showtimeId: ticket.showtimeId,
@@ -48,6 +60,7 @@ const mapTicketFromApi = (ticket) => {
         ticketPrice: Number(ticket.ticketPrice) || 0,
 
         movie: {
+            movieId: ticket.movie?.movieId,
             title: ticket.movie?.title || ""
         },
 
@@ -74,7 +87,6 @@ const mapTicketFromApi = (ticket) => {
     };
 };
 
-// Chuẩn hóa thông báo lỗi từ Backend.
 const getErrorMessage = (error, fallbackMessage) => {
     const responseData = error.response?.data;
 
@@ -90,12 +102,20 @@ const getErrorMessage = (error, fallbackMessage) => {
         return responseData.title;
     }
 
+    if (error.response?.status === 401) {
+        return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    }
+
+    if (error.response?.status === 403) {
+        return "Bạn không có quyền xem danh sách vé này.";
+    }
+
     return error.message || fallbackMessage;
 };
 
 //========================= Ticket API =========================
 
-// Lấy danh sách vé.
+// Lấy toàn bộ danh sách vé dành cho Admin.
 export const getTickets = async () => {
     try {
         const response = await api.get("/tickets");
@@ -106,6 +126,25 @@ export const getTickets = async () => {
     } catch (error) {
         throw new Error(
             getErrorMessage(error, "Không thể tải danh sách vé.")
+        );
+    }
+};
+
+// Lấy vé của tài khoản hiện tại.
+// Backend tự xác định UserId từ JWT.
+export const getMyTickets = async () => {
+    try {
+        const response = await api.get("/tickets/my");
+
+        return Array.isArray(response.data)
+            ? response.data.map(mapTicketFromApi)
+            : [];
+    } catch (error) {
+        throw new Error(
+            getErrorMessage(
+                error,
+                "Không thể tải lịch sử vé đã đặt."
+            )
         );
     }
 };
@@ -155,7 +194,6 @@ export const getTicketsByShowtimeId = async (showtimeId) => {
 };
 
 // Cập nhật trạng thái vé.
-// Backend hiện chỉ hỗ trợ chuyển sang Used.
 export const updateTicketStatus = async (id, status) => {
     if (status !== "Used") {
         throw new Error(

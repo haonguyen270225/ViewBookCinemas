@@ -1,12 +1,11 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { Ticket, Film } from "lucide-react";
 
 import { useAuth } from "../../../contexts/AuthContext.jsx";
 
 import {
-    getBookingsByUserId
-} from "../../../services/bookingService.js";
+    getMyTickets
+} from "../../../services/ticketService.js";
 
 import {
     getMovieById
@@ -27,17 +26,7 @@ const FILTERS = [
     { value: "cancelled", label: "Đã hủy" }
 ];
 
-// Lấy ID phim từ booking, hỗ trợ dữ liệu mới và cũ.
-const getBookingMovieId = (booking) => {
-    return (
-        booking?.movie?.movieId ??
-        booking?.movie?.id ??
-        booking?.movieId ??
-        null
-    );
-};
-
-// Định dạng ngày giờ.
+// Định dạng ngày.
 const formatDate = (value) => {
     if (!value) return "--";
 
@@ -50,6 +39,7 @@ const formatDate = (value) => {
     return date.toLocaleDateString("vi-VN");
 };
 
+// Định dạng giờ.
 const formatTime = (value) => {
     if (!value) return "--";
 
@@ -66,17 +56,17 @@ const formatTime = (value) => {
     });
 };
 
-// Xác định trạng thái vé.
-const getTicketStatus = (booking) => {
-    if (booking.bookingStatus === "Cancelled") {
-        return "cancelled";
-    }
-
-    if (booking.bookingStatus === "Completed") {
+// Xác định trạng thái hiển thị.
+const getDisplayStatus = (ticket) => {
+    if (ticket.status === "used") {
         return "used";
     }
 
-    const endTime = booking.showtime?.endTime;
+    if (ticket.status === "cancelled") {
+        return "cancelled";
+    }
+
+    const endTime = ticket.showtime?.endTime;
 
     if (endTime) {
         const endDate = new Date(endTime);
@@ -92,42 +82,24 @@ const getTicketStatus = (booking) => {
     return "valid";
 };
 
-// Chuyển Booking thành dữ liệu TicketCard.
-const mapBookingToTicket = (booking, movieDetail) => {
+// Chuyển dữ liệu Ticket API thành dữ liệu TicketCard.
+const mapApiTicketToCard = (ticket, movieDetail) => {
     const movie = movieDetail || {};
-    const showtime = booking.showtime || {};
+    const showtime = ticket.showtime || {};
 
-    const seats = Array.isArray(booking.seats)
-        ? booking.seats
-        : [];
-
-    const originalPrice = Number(
-        booking.originalTotalPrice ??
-        booking.totalPrice ??
-        0
-    );
-
-    const discountAmount = Number(
-        booking.discountAmount ?? 0
-    );
-
-    const paidAmount = Number(
-        booking.actualPaidAmount ??
-        booking.totalPrice ??
-        (originalPrice - discountAmount)
-    );
-
-    const movieId = getBookingMovieId(booking);
+    const ticketPrice = Number(ticket.ticketPrice) || 0;
 
     return {
-        ticketId: booking.bookingId,
-        movieId,
-        ticketCode: booking.bookingCode,
-        qrCode: booking.bookingCode,
-        status: getTicketStatus(booking),
+        ticketId: ticket.ticketId,
+        movieId: ticket.movie?.movieId || null,
+
+        ticketCode: ticket.ticketCode,
+        qrCode: ticket.qrCode,
+
+        status: getDisplayStatus(ticket),
 
         movieTitle:
-            booking.movie?.title ||
+            ticket.movie?.title ||
             movie.title ||
             "Phim không xác định",
 
@@ -141,38 +113,28 @@ const mapBookingToTicket = (booking, movieDetail) => {
         showTime: formatTime(showtime.startTime),
 
         cinema:
-            booking.cinema?.name ||
+            ticket.cinema?.name ||
             "Chưa xác định rạp",
 
         room:
-            booking.room?.roomName ||
+            ticket.room?.roomName ||
             "Chưa xác định phòng",
 
-        seat: seats.length > 0
-            ? seats
-                .map((seat) => seat.seatCode)
-                .filter(Boolean)
-                .join(", ")
-            : "--",
+        seat: ticket.seat?.seatCode || "--",
 
-        // Thông tin thanh toán.
-        price: originalPrice,
-        originalPrice,
+        // Giá vé của từng ghế.
+        price: ticketPrice,
+        originalPrice: ticketPrice,
+        discountAmount: 0,
+        paidAmount: ticketPrice,
 
-        promotionCode:
-            booking.promotion?.promotionCode || null,
+        promotionCode: null,
 
-        discountAmount,
-        paidAmount,
+        purchaseDate: formatDate(ticket.issuedAt),
 
-        purchaseDate: formatDate(booking.bookingDate),
+        posterUrl: movie.poster || "",
 
-        posterUrl:
-            booking.movie?.poster ||
-            movie.poster ||
-            "",
-
-        paymentMethod: booking.paymentMethod || "--"
+        paymentMethod: ticket.paymentMethod || "--"
     };
 };
 
@@ -186,7 +148,7 @@ function TicketHistory() {
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
 
-    // Tải lịch sử đặt vé của tài khoản hiện tại.
+    // Tải vé của tài khoản hiện tại từ Backend.
     useEffect(() => {
         let isMounted = true;
 
@@ -202,53 +164,24 @@ function TicketHistory() {
                 setIsLoading(true);
                 setErrorMessage("");
 
-                const bookings = await getBookingsByUserId(
-                    user.userId
-                );
+                // API tự lấy UserId từ JWT.
+                const apiTickets = await getMyTickets();
 
-                if (!Array.isArray(bookings)) {
-                    throw new Error(
-                        "Dữ liệu lịch sử đặt vé không hợp lệ."
-                    );
-                }
-
-                // Sắp xếp booking mới nhất lên đầu.
-                const sortedBookings = [...bookings].sort(
-                    (bookingA, bookingB) => {
-                        const dateA = new Date(
-                            bookingA.bookingDate || 0
-                        ).getTime();
-
-                        const dateB = new Date(
-                            bookingB.bookingDate || 0
-                        ).getTime();
-
-                        return dateB - dateA;
-                    }
-                );
-
-                // Lấy danh sách ID phim từ tất cả booking.
+                // Lấy danh sách MovieId không trùng nhau.
                 const movieIds = [
                     ...new Set(
-                        sortedBookings
-                            .map(getBookingMovieId)
-                            .filter(
-                                (id) =>
-                                    id !== null &&
-                                    id !== undefined &&
-                                    id !== ""
-                            )
+                        apiTickets
+                            .map(ticket => ticket.movie?.movieId)
+                            .filter(Boolean)
                             .map(String)
                     )
                 ];
 
-                // Tải thông tin bổ sung của các phim.
+                // Lấy thông tin bổ sung của phim.
                 const movieResults = await Promise.all(
                     movieIds.map(async (movieId) => {
                         try {
-                            const movie = await getMovieById(
-                                movieId
-                            );
+                            const movie = await getMovieById(movieId);
 
                             return [
                                 String(movieId),
@@ -270,23 +203,36 @@ function TicketHistory() {
 
                 const movieMap = new Map(movieResults);
 
-                // Chuyển booking thành ticket.
-                const mappedTickets = sortedBookings.map(
-                    (booking) => {
-                        const movieId = getBookingMovieId(
-                            booking
-                        );
+                // Chuyển dữ liệu API thành dữ liệu giao diện.
+                const mappedTickets = apiTickets.map(ticket => {
+                    const movieId = ticket.movie?.movieId;
 
-                        const movieDetail = movieId !== null
-                            ? movieMap.get(String(movieId))
-                            : null;
+                    const movieDetail = movieId
+                        ? movieMap.get(String(movieId))
+                        : null;
 
-                        return mapBookingToTicket(
-                            booking,
-                            movieDetail
-                        );
-                    }
-                );
+                    return mapApiTicketToCard(
+                        ticket,
+                        movieDetail
+                    );
+                });
+
+                // Sắp xếp vé mới nhất lên đầu.
+                mappedTickets.sort((ticketA, ticketB) => {
+                    const dateA = new Date(
+                        ticketA.purchaseDate === "--"
+                            ? 0
+                            : ticketA.purchaseDate
+                    ).getTime();
+
+                    const dateB = new Date(
+                        ticketB.purchaseDate === "--"
+                            ? 0
+                            : ticketB.purchaseDate
+                    ).getTime();
+
+                    return dateB - dateA;
+                });
 
                 if (isMounted) {
                     setTickets(mappedTickets);
@@ -295,7 +241,7 @@ function TicketHistory() {
 
             } catch (error) {
                 console.error(
-                    "Không thể tải lịch sử đặt vé:",
+                    "Không thể tải lịch sử vé:",
                     error
                 );
 
@@ -304,7 +250,7 @@ function TicketHistory() {
 
                     setErrorMessage(
                         error.message ||
-                        "Không thể tải lịch sử đặt vé."
+                        "Không thể tải lịch sử vé."
                     );
                 }
 
@@ -329,7 +275,7 @@ function TicketHistory() {
         }
 
         return tickets.filter(
-            (ticket) => ticket.status === activeFilter
+            ticket => ticket.status === activeFilter
         );
     }, [tickets, activeFilter]);
 
@@ -395,7 +341,7 @@ function TicketHistory() {
             {/* Filters */}
             <div className="ticket-history-filters">
 
-                {FILTERS.map((filter) => (
+                {FILTERS.map(filter => (
                     <button
                         key={filter.value}
                         type="button"
@@ -440,7 +386,7 @@ function TicketHistory() {
 
                 ) : currentTickets.length > 0 ? (
 
-                    currentTickets.map((ticket) => (
+                    currentTickets.map(ticket => (
                         <TicketCard
                             key={ticket.ticketId}
                             ticket={ticket}

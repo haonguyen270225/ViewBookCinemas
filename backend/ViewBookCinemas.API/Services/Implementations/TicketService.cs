@@ -15,7 +15,7 @@ namespace ViewBookCinemas.API.Services.Implementations
             _context = context;
         }
 
-        // Lấy danh sách vé và áp dụng bộ lọc
+        // Lấy danh sách vé và áp dụng bộ lọc Admin.
         public async Task<List<TicketResponseDto>> GetAllTicketsAsync(
             string? keyword = null,
             string? ticketStatus = null,
@@ -80,7 +80,24 @@ namespace ViewBookCinemas.API.Services.Implementations
                 .ToListAsync();
         }
 
-        // Lấy chi tiết vé
+        // Lấy vé của tài khoản đang đăng nhập.
+        public async Task<List<TicketResponseDto>> GetMyTicketsAsync(
+            int userId
+        )
+        {
+            return await BuildTicketQuery()
+                .Where(ticket =>
+                    _context.Bookings.Any(booking =>
+                        booking.BookingId == ticket.BookingId &&
+                        booking.UserId == userId
+                    )
+                )
+                .OrderByDescending(ticket => ticket.IssuedAt)
+                .ThenByDescending(ticket => ticket.TicketId)
+                .ToListAsync();
+        }
+
+        // Lấy chi tiết vé.
         public async Task<TicketResponseDto?> GetTicketByIdAsync(
             int ticketId
         )
@@ -91,7 +108,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 );
         }
 
-        // Cập nhật trạng thái vé
+        // Cập nhật trạng thái vé.
         public async Task<TicketResponseDto?> UpdateTicketStatusAsync(
             int ticketId,
             string ticketStatus
@@ -135,7 +152,6 @@ namespace ViewBookCinemas.API.Services.Implementations
                 );
             }
 
-            // Kiểm tra đơn đặt vé
             var booking = await (
                 from bookingSeat in _context.BookingSeats
                 join item in _context.Bookings
@@ -168,7 +184,6 @@ namespace ViewBookCinemas.API.Services.Implementations
                 );
             }
 
-            // Cập nhật trạng thái check-in
             ticket.TicketStatus = "Used";
             ticket.CheckedInAt = DateTime.UtcNow;
 
@@ -177,7 +192,7 @@ namespace ViewBookCinemas.API.Services.Implementations
             return await GetTicketByIdAsync(ticketId);
         }
 
-        // Thống kê vé
+        // Thống kê vé.
         public async Task<TicketStatisticsDto> GetTicketStatisticsAsync()
         {
             return await _context.Tickets
@@ -203,7 +218,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 ?? new TicketStatisticsDto();
         }
 
-        // Truy vấn dữ liệu vé và các bảng liên quan
+        // Truy vấn vé và các bảng liên quan.
         private IQueryable<TicketResponseDto> BuildTicketQuery()
         {
             return
@@ -271,6 +286,7 @@ namespace ViewBookCinemas.API.Services.Implementations
 
                     Movie = new TicketMovieDto
                     {
+                        MovieId = movie.MovieId,
                         Title = movie.Title
                     },
 
@@ -302,7 +318,7 @@ namespace ViewBookCinemas.API.Services.Implementations
                 };
         }
 
-        // Chuẩn hóa trạng thái
+        // Chuẩn hóa trạng thái.
         private static string NormalizeStatus(string status)
         {
             return status.Trim().ToLowerInvariant() switch

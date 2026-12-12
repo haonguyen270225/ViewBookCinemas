@@ -29,6 +29,7 @@
 
     public class TicketMovieDto
     {
+        public int MovieId { get; set; }
         public string Title { get; set; } = string.Empty;
     }
 
