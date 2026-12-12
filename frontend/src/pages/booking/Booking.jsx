@@ -1,3 +1,4 @@
+
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
@@ -17,7 +18,7 @@ import { getShowtimeById } from "../../services/showtimeService.js";
 import { getMovieById } from "../../services/movieService.js";
 import { getCinemaById } from "../../services/cinemaService.js";
 import { getRoomById } from "../../services/roomService.js";
-import { getSeatsByRoomId } from "../../services/seatService.js";
+import { getBookingSeatsByShowtimeId } from "../../services/bookingSeatService.js";
 import { getBookingCatalog } from "../../services/bookingCatalogService.js";
 
 import {
@@ -174,25 +175,41 @@ function Booking() {
 
                 const [
                     seatsData,
-                    bookedIds,
                     bookingCatalog
                 ] = await Promise.all([
-                    getSeatsByRoomId(selectedShowtime.roomId),
-                    getBookedSeatIdsByShowtimeId(selectedShowtime.id),
+                    getBookingSeatsByShowtimeId(selectedShowtime.id),
                     getBookingCatalog()
                 ]);
 
                 if (!isMounted) return;
 
-                const activeSeats = seatsData
-                    .filter((seat) => seat.status === "Active")
+                if (
+                    Number(seatsData.roomId) !==
+                    Number(selectedShowtime.roomId)
+                ) {
+                    throw new Error(
+                        "Sơ đồ ghế không khớp với phòng chiếu của suất chiếu."
+                    );
+                }
+
+                // Giữ toàn bộ ghế để SeatMap hiển thị cả ghế đã đặt.
+                // Trạng thái khả dụng được lấy trực tiếp từ Backend.
+                const activeSeats = seatsData.seats
+                    .filter((seat) => Number.isInteger(seat.seatId))
                     .sort((a, b) => {
                         if (a.seatRow !== b.seatRow) {
-                            return a.seatRow.localeCompare(b.seatRow);
+                            return String(a.seatRow).localeCompare(
+                                String(b.seatRow)
+                            );
                         }
 
                         return a.seatNumber - b.seatNumber;
                     });
+
+                // Các ghế không khả dụng được đánh dấu đã đặt/không thể chọn.
+                const unavailableIds = activeSeats
+                    .filter((seat) => !seat.isAvailable)
+                    .map((seat) => seat.seatId);
 
                 setBookingData({
                     showtime: selectedShowtime,
@@ -202,10 +219,7 @@ function Booking() {
                 });
 
                 setRoomSeats(activeSeats);
-
-                setBookedSeatIds(
-                    Array.isArray(bookedIds) ? bookedIds : []
-                );
+                setBookedSeatIds(unavailableIds);
 
                 setActiveProductCategories(
                     bookingCatalog.categories
@@ -257,7 +271,6 @@ function Booking() {
 
         setIsPaymentCompleted(false);
         setIsSavingBooking(false);
-
         setBookingSaveError("");
 
         setPromotionCode("");
@@ -277,6 +290,7 @@ function Booking() {
     const handleToggleSeat = (seat) => {
         if (
             !seat ||
+            !seat.isAvailable ||
             seat.status !== "Active" ||
             unavailableSeatIds.some(
                 (seatId) => String(seatId) === String(seat.seatId)
@@ -350,10 +364,24 @@ function Booking() {
     //=================== Thay đổi số lượng Combo ========================
 
     const handleChangeComboQuantity = (comboId, change) => {
+        const combo = activeCombos.find(
+            (item) => String(item.comboId) === String(comboId)
+        );
+
+        if (!combo || combo.status !== "Active") {
+            return;
+        }
+
+        const stockQuantity = Number(combo.stockQuantity);
+
         setSelectedComboQuantities((current) => {
+            const currentQuantity = Number(current[comboId]) || 0;
+
             const nextQuantity = Math.max(
                 0,
-                (Number(current[comboId]) || 0) + change
+                stockQuantity > 0
+                    ? Math.min(stockQuantity, currentQuantity + change)
+                    : currentQuantity + change
             );
 
             return {
@@ -400,14 +428,15 @@ function Booking() {
     //=================== Tính giá ghế ========================
 
     const getSeatPrice = (seat) => {
-        const seatType = seatTypes.find(
-            (type) =>
-                Number(type.seatTypeId) === Number(seat.seatTypeId)
-        );
+        // Ưu tiên giá tổng do Backend trả về.
+        if (Number.isFinite(Number(seat.totalPrice))) {
+            return Number(seat.totalPrice);
+        }
 
+        // Dự phòng trong trường hợp dữ liệu cũ chưa có totalPrice.
         return (
-            (showtime?.basePrice || 0) +
-            (seatType?.additionalPrice || 0)
+            Number(showtime?.basePrice || 0) +
+            Number(seat.additionalPrice || 0)
         );
     };
 
@@ -659,13 +688,15 @@ function Booking() {
             setIsPaymentCompleted(true);
             setActiveStep(4);
 
-            const updatedBookedSeatIds =
-                await getBookedSeatIdsByShowtimeId(showtime.id);
+            // Tải lại trạng thái ghế từ Backend sau khi đặt vé.
+            const latestSeats = await getBookingSeatsByShowtimeId(showtime.id);
+
+            setRoomSeats(latestSeats.seats);
 
             setBookedSeatIds(
-                Array.isArray(updatedBookedSeatIds)
-                    ? updatedBookedSeatIds
-                    : []
+                latestSeats.seats
+                    .filter((seat) => !seat.isAvailable)
+                    .map((seat) => seat.seatId)
             );
         } catch (error) {
             console.error("Không thể tạo đơn đặt vé:", error);
@@ -673,9 +704,10 @@ function Booking() {
             if (
                 error.message?.toLowerCase().includes("sản phẩm") ||
                 error.message?.toLowerCase().includes("tồn kho") ||
-                error.message?.toLowerCase().includes("khả dụng")
+                error.message?.toLowerCase().includes("khả dụng") ||
+                error.message?.toLowerCase().includes("ghế")
             ) {
-                setActiveStep(2);
+                setActiveStep(1);
             }
 
             setBookingSaveError(

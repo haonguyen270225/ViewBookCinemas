@@ -1,33 +1,48 @@
 
 function SeatMap({
     seats,
-    seatTypes,
+    seatTypes = [],
     selectedSeatIds,
     unavailableSeatIds,
     onToggleSeat
 }) {
     const rows = [...new Set(seats.map((seat) => seat.seatRow))];
 
-    //=================== Lấy thông tin loại ghế ========================
+    // Lấy loại ghế từ dữ liệu Backend trước.
+    const getSeatType = (seat) => {
+        if (seat?.seatTypeName) {
+            return {
+                seatTypeName: seat.seatTypeName
+            };
+        }
 
-    const getSeatType = (seatTypeId) => {
         return seatTypes.find(
-            (type) => type.seatTypeId === seatTypeId
+            (type) =>
+                Number(type.seatTypeId) === Number(seat.seatTypeId)
         );
     };
 
-    //=================== Xác định trạng thái ghế ========================
-
+    // Xác định trạng thái ghế.
     const getSeatClass = (seat) => {
-        if (unavailableSeatIds.includes(seat.seatId)) {
+        const unavailable =
+            !seat.isAvailable ||
+            unavailableSeatIds.some(
+                (id) => String(id) === String(seat.seatId)
+            );
+
+        if (unavailable) {
             return "unavailable";
         }
 
-        if (selectedSeatIds.includes(seat.seatId)) {
+        if (
+            selectedSeatIds.some(
+                (id) => String(id) === String(seat.seatId)
+            )
+        ) {
             return "selected";
         }
 
-        const seatType = getSeatType(seat.seatTypeId);
+        const seatType = getSeatType(seat);
 
         if (seatType?.seatTypeName === "Ghế VIP") {
             return "vip";
@@ -40,16 +55,18 @@ function SeatMap({
         return "standard";
     };
 
-    //=================== Kiểm tra ghế đôi ========================
-
+    // Kiểm tra ghế đôi.
     const isCoupleSeat = (seat) => {
-        return getSeatType(seat.seatTypeId)?.seatTypeName === "Ghế đôi";
+        return getSeatType(seat)?.seatTypeName === "Ghế đôi";
     };
 
-    //=================== Hiển thị một ghế ========================
-
+    // Hiển thị một ghế.
     const renderSeat = (seat) => {
-        const unavailable = unavailableSeatIds.includes(seat.seatId);
+        const unavailable =
+            !seat.isAvailable ||
+            unavailableSeatIds.some(
+                (id) => String(id) === String(seat.seatId)
+            );
 
         return (
             <button
@@ -59,18 +76,19 @@ function SeatMap({
                 disabled={unavailable}
                 onClick={() => onToggleSeat(seat)}
                 title={`${seat.seatCode} - ${
-                    getSeatType(seat.seatTypeId)?.seatTypeName
+                    getSeatType(seat)?.seatTypeName || "Ghế thường"
                 }`}
                 aria-label={`Ghế ${seat.seatCode}`}
-                aria-pressed={selectedSeatIds.includes(seat.seatId)}
+                aria-pressed={selectedSeatIds.some(
+                    (id) => String(id) === String(seat.seatId)
+                )}
             >
                 {seat.seatNumber}
             </button>
         );
     };
 
-    //=================== Gom ghế thành từng cặp ========================
-
+    // Gom ghế thành từng cặp.
     const groupSeats = (rowSeats) => {
         const groups = [];
 
@@ -80,7 +98,6 @@ function SeatMap({
             const currentSeat = rowSeats[index];
             const nextSeat = rowSeats[index + 1];
 
-            // Hai ghế đôi liền kề được gom thành một cặp
             if (
                 isCoupleSeat(currentSeat) &&
                 nextSeat &&
@@ -128,7 +145,7 @@ function SeatMap({
                             <span className="booking-row-label">{row}</span>
 
                             <div className="booking-seat-list">
-                                {seatGroups.map((group, index) => {
+                                {seatGroups.map((group) => {
                                     if (group.type === "couple") {
                                         return (
                                             <div
