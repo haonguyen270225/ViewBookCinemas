@@ -1,99 +1,105 @@
 
-import promotionsData from "../data/promotions.js";
+import api from "./api.js";
 
-const STORAGE_KEY = "viewbook-admin-promotions";
+//====================================================
+// Chuẩn hóa lỗi từ Backend
+//====================================================
 
-const PROMOTION_STATUS_OPTIONS = ["Active", "Inactive"];
-const DISCOUNT_TYPE_OPTIONS = ["Percentage", "Fixed"];
+const getErrorMessage = (error) => {
+    const data = error.response?.data;
 
-// Lưu dữ liệu.
-const savePromotions = (promotions) => {
-    try {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(promotions)
-        );
-    } catch (error) {
-        console.error("Không thể lưu khuyến mãi:", error);
-
-        throw new Error(
-            "Không thể lưu dữ liệu khuyến mãi."
-        );
-    }
-};
-
-// Ngày tháng.
-const getTodayDate = () => {
-    const today = new Date();
-
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-};
-
-const isValidDate = (value) => {
-    if (!value) return true;
-
-    if (
-        typeof value !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(value)
-    ) {
-        return false;
+    if (data?.message) {
+        return data.message;
     }
 
-    const [year, month, day] = value.split("-").map(Number);
-
-    const date = new Date(year, month - 1, day);
-
-    return (
-        date.getFullYear() === year &&
-        date.getMonth() === month - 1 &&
-        date.getDate() === day
-    );
-};
-
-const isPromotionInDateRange = (promotion) => {
-    const today = getTodayDate();
-
-    if (
-        promotion.startDate &&
-        today < promotion.startDate
-    ) {
-        return false;
+    if (data?.title) {
+        return data.title;
     }
 
-    if (
-        promotion.endDate &&
-        today > promotion.endDate
-    ) {
-        return false;
+    if (data?.errors) {
+        const messages = Object.values(data.errors).flat();
+
+        if (messages.length > 0) {
+            return messages[0];
+        }
     }
 
-    return true;
+    return error.message || "Không thể xử lý khuyến mãi.";
 };
 
-// Chuẩn hóa mã khuyến mãi.
-const normalizePromotionCode = (code) => {
-    return String(code || "").trim().toUpperCase();
+//====================================================
+// Chuẩn hóa dữ liệu Backend -> Frontend
+//====================================================
+
+const normalizePromotion = (promotion) => {
+    if (!promotion) return null;
+
+    return {
+        promotionId: promotion.promotionId,
+        promotionCode: promotion.promotionCode || "",
+        promotionName: promotion.promotionName || "",
+        description: promotion.description || "",
+
+        // Backend: FixedAmount
+        // Frontend hiện tại: Fixed
+        discountType:
+            promotion.discountType === "FixedAmount"
+                ? "Fixed"
+                : promotion.discountType,
+
+        discountValue: Number(promotion.discountValue) || 0,
+        maxDiscountAmount:
+            promotion.maxDiscountAmount === null ||
+            promotion.maxDiscountAmount === undefined
+                ? null
+                : Number(promotion.maxDiscountAmount),
+
+        // Backend: MinOrderAmount
+        // Frontend hiện tại: minOrderValue
+        minOrderValue: Number(promotion.minOrderAmount) || 0,
+
+        // Chỉ lấy phần ngày để tương thích input type="date".
+        startDate: promotion.startDate
+            ? String(promotion.startDate).slice(0, 10)
+            : "",
+
+        endDate: promotion.endDate
+            ? String(promotion.endDate).slice(0, 10)
+            : "",
+
+        usageLimit:
+            promotion.usageLimit === null ||
+            promotion.usageLimit === undefined
+                ? null
+                : Number(promotion.usageLimit),
+
+        usedCount: Number(promotion.usedCount) || 0,
+        status: promotion.status || "Inactive",
+
+        createdAt: promotion.createdAt || null,
+        updatedAt: promotion.updatedAt || null
+    };
 };
 
-// Chuẩn hóa dữ liệu đầu vào.
-const normalizePromotion = (data) => ({
-    promotionCode: normalizePromotionCode(
-        data.promotionCode
-    ),
+//====================================================
+// Chuẩn hóa dữ liệu Frontend -> Backend
+//====================================================
 
-    promotionName: String(
-        data.promotionName || ""
-    ).trim(),
+const buildPromotionRequest = (data) => ({
+    promotionCode: String(data.promotionCode || "")
+        .trim()
+        .toUpperCase(),
 
-    description: String(
-        data.description || ""
-    ).trim(),
+    promotionName: String(data.promotionName || "").trim(),
 
-    discountType: data.discountType,
+    description: String(data.description || "").trim(),
+
+    // Frontend: Fixed
+    // Backend: FixedAmount
+    discountType:
+        data.discountType === "Fixed"
+            ? "FixedAmount"
+            : data.discountType,
 
     discountValue: Number(data.discountValue),
 
@@ -105,11 +111,16 @@ const normalizePromotion = (data) => ({
             ? Number(data.maxDiscountAmount)
             : null,
 
-    minOrderValue: Number(data.minOrderValue || 0),
+    // Backend sử dụng MinOrderAmount.
+    minOrderAmount: Number(data.minOrderValue) || 0,
 
-    startDate: data.startDate || null,
+    startDate: data.startDate
+        ? `${data.startDate}T00:00:00`
+        : null,
 
-    endDate: data.endDate || null,
+    endDate: data.endDate
+        ? `${data.endDate}T23:59:59`
+        : null,
 
     usageLimit:
         data.usageLimit === "" ||
@@ -118,319 +129,98 @@ const normalizePromotion = (data) => ({
             ? null
             : Number(data.usageLimit),
 
-    status: data.status
+    status: data.status || "Active"
 });
 
-// Kiểm tra dữ liệu khuyến mãi.
-const validatePromotion = (
-    data,
-    promotions,
-    currentId = null
-) => {
-    if (!data || typeof data !== "object") {
-        throw new Error(
-            "Thông tin khuyến mãi không hợp lệ."
-        );
-    }
+//====================================================
+// Lấy danh sách khuyến mãi từ Backend
+//====================================================
 
-    const normalized = normalizePromotion(data);
+export const getPromotions = async (filters = {}) => {
+    try {
+        const params = {};
 
-    const {
-        promotionCode,
-        promotionName,
-        description,
-        discountType,
-        discountValue,
-        maxDiscountAmount,
-        minOrderValue,
-        usageLimit,
-        startDate,
-        endDate,
-        status
-    } = normalized;
-
-    if (!promotionCode) {
-        throw new Error(
-            "Vui lòng nhập mã khuyến mãi."
-        );
-    }
-
-    if (!/^[A-Z0-9_-]{4,20}$/.test(promotionCode)) {
-        throw new Error(
-            "Mã khuyến mãi phải có từ 4 đến 20 ký tự, chỉ gồm chữ in hoa, số, dấu gạch ngang hoặc gạch dưới."
-        );
-    }
-
-    if (!promotionName) {
-        throw new Error(
-            "Vui lòng nhập tên chương trình."
-        );
-    }
-
-    if (promotionName.length > 100) {
-        throw new Error(
-            "Tên chương trình không được vượt quá 100 ký tự."
-        );
-    }
-
-    const duplicatedCode = promotions.some(
-        (promotion) =>
-            normalizePromotionCode(
-                promotion.promotionCode
-            ) === promotionCode &&
-            String(promotion.promotionId) !== String(currentId)
-    );
-
-    if (duplicatedCode) {
-        throw new Error(
-            "Mã khuyến mãi đã tồn tại."
-        );
-    }
-
-    if (!description) {
-        throw new Error(
-            "Vui lòng nhập mô tả chương trình."
-        );
-    }
-
-    if (!DISCOUNT_TYPE_OPTIONS.includes(discountType)) {
-        throw new Error(
-            "Loại giảm giá không hợp lệ."
-        );
-    }
-
-    if (
-        !Number.isSafeInteger(discountValue) ||
-        discountValue <= 0
-    ) {
-        throw new Error(
-            "Giá trị giảm giá phải là số nguyên dương."
-        );
-    }
-
-    if (
-        discountType === "Percentage" &&
-        discountValue > 100
-    ) {
-        throw new Error(
-            "Mức giảm theo phần trăm không được vượt quá 100%."
-        );
-    }
-
-    if (
-        discountType === "Fixed" &&
-        discountValue % 1000 !== 0
-    ) {
-        throw new Error(
-            "Số tiền giảm phải chia hết cho 1.000đ."
-        );
-    }
-
-    if (
-        discountType === "Fixed" &&
-        maxDiscountAmount !== null
-    ) {
-        throw new Error(
-            "Mức giảm tối đa chỉ áp dụng cho khuyến mãi theo phần trăm."
-        );
-    }
-
-    if (
-        maxDiscountAmount !== null &&
-        (
-            !Number.isSafeInteger(maxDiscountAmount) ||
-            maxDiscountAmount <= 0 ||
-            maxDiscountAmount % 1000 !== 0
-        )
-    ) {
-        throw new Error(
-            "Mức giảm tối đa phải là số nguyên dương và chia hết cho 1.000đ."
-        );
-    }
-
-    if (
-        !Number.isSafeInteger(minOrderValue) ||
-        minOrderValue < 0 ||
-        minOrderValue % 1000 !== 0
-    ) {
-        throw new Error(
-            "Giá trị đơn hàng tối thiểu phải là số nguyên không âm và chia hết cho 1.000đ."
-        );
-    }
-
-    if (!isValidDate(startDate)) {
-        throw new Error(
-            "Ngày bắt đầu không hợp lệ."
-        );
-    }
-
-    if (!isValidDate(endDate)) {
-        throw new Error(
-            "Ngày kết thúc không hợp lệ."
-        );
-    }
-
-    if (
-        startDate &&
-        endDate &&
-        endDate < startDate
-    ) {
-        throw new Error(
-            "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu."
-        );
-    }
-
-    if (
-        usageLimit !== null &&
-        (
-            !Number.isSafeInteger(usageLimit) ||
-            usageLimit <= 0
-        )
-    ) {
-        throw new Error(
-            "Giới hạn lượt sử dụng phải là số nguyên dương hoặc để trống nếu không giới hạn."
-        );
-    }
-
-    if (!PROMOTION_STATUS_OPTIONS.includes(status)) {
-        throw new Error(
-            "Trạng thái khuyến mãi không hợp lệ."
-        );
-    }
-
-    return normalized;
-};
-
-// Chuẩn hóa bản ghi khuyến mãi khi đọc.
-const normalizeStoredPromotion = (promotion) => {
-    const rawUsedCount = Number(promotion.usedCount);
-
-    const usedCount =
-        Number.isSafeInteger(rawUsedCount) &&
-        rawUsedCount >= 0
-            ? rawUsedCount
-            : 0;
-
-    const usedBookingCodes = Array.isArray(
-        promotion.usedBookingCodes
-    )
-        ? [
-            ...new Set(
-                promotion.usedBookingCodes
-                    .filter(Boolean)
-                    .map(String)
-            )
-        ]
-        : [];
-
-    const rawUsageLimit = promotion.usageLimit;
-
-    const usageLimit =
-        rawUsageLimit === "" ||
-        rawUsageLimit === undefined ||
-        rawUsageLimit === null
-            ? null
-            : Number(rawUsageLimit);
-
-    return {
-        ...promotion,
-
-        usedCount,
-
-        usedBookingCodes,
-
-        status: promotion.status || "Active",
-
-        startDate: promotion.startDate || null,
-
-        endDate: promotion.endDate || null,
-
-        usageLimit:
-            usageLimit === null ||
-            !Number.isSafeInteger(usageLimit) ||
-            usageLimit <= 0
-                ? null
-                : usageLimit
-    };
-};
-
-// Khởi tạo dữ liệu.
-const initializePromotions = () => {
-    const savedPromotions = localStorage.getItem(
-        STORAGE_KEY
-    );
-
-    if (savedPromotions !== null) {
-        try {
-            const parsedPromotions = JSON.parse(
-                savedPromotions
-            );
-
-            if (!Array.isArray(parsedPromotions)) {
-                throw new Error(
-                    "Dữ liệu khuyến mãi không hợp lệ."
-                );
-            }
-
-            return parsedPromotions.map(
-                normalizeStoredPromotion
-            );
-
-        } catch (error) {
-            console.error(
-                "Không thể đọc dữ liệu khuyến mãi:",
-                error
-            );
-
-            throw new Error(
-                "Dữ liệu khuyến mãi trong trình duyệt không hợp lệ."
-            );
+        if (filters.keyword) {
+            params.keyword = filters.keyword;
         }
+
+        if (filters.status && filters.status !== "All") {
+            params.status = filters.status;
+        }
+
+        if (filters.discountType && filters.discountType !== "All") {
+            params.discountType =
+                filters.discountType === "Fixed"
+                    ? "FixedAmount"
+                    : filters.discountType;
+        }
+
+        const response = await api.get("/promotions", { params });
+
+        if (!Array.isArray(response.data)) {
+            throw new Error("Danh sách khuyến mãi từ Backend không hợp lệ.");
+        }
+
+        return response.data.map(normalizePromotion);
+    } catch (error) {
+        console.error("Không thể tải danh sách khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
+    }
+};
+
+//====================================================
+// Lấy khuyến mãi theo ID
+//====================================================
+
+export const getPromotionById = async (id) => {
+    try {
+        const response = await api.get(`/promotions/${Number(id)}`);
+        return normalizePromotion(response.data);
+    } catch (error) {
+        console.error("Không thể tải thông tin khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
+    }
+};
+
+//====================================================
+// Lấy danh sách khuyến mãi đang hoạt động
+//====================================================
+
+const getTodayDate = () => {
+    const today = new Date();
+
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+};
+
+const isPromotionInDateRange = (promotion) => {
+    const today = getTodayDate();
+
+    if (promotion.startDate && today < promotion.startDate) {
+        return false;
     }
 
-    const initialPromotions = promotionsData.map(
-        normalizeStoredPromotion
-    );
+    if (promotion.endDate && today > promotion.endDate) {
+        return false;
+    }
 
-    savePromotions(initialPromotions);
-
-    return initialPromotions;
+    return true;
 };
 
-// Lấy danh sách khuyến mãi.
-export const getPromotions = async () => {
-    return initializePromotions();
-};
-
-// Lấy khuyến mãi theo ID.
-export const getPromotionById = async (id) => {
-    const promotions = await getPromotions();
-
-    return (
-        promotions.find(
-            (promotion) =>
-                String(promotion.promotionId) === String(id)
-        ) || null
-    );
-};
-
-// Lấy danh sách khuyến mãi đang có hiệu lực.
 export const getActivePromotions = async () => {
-    const promotions = await getPromotions();
+    const promotions = await getPromotions({ status: "Active" });
 
     return promotions.filter((promotion) => {
-        if (promotion.status !== "Active") {
-            return false;
-        }
-
         if (!isPromotionInDateRange(promotion)) {
             return false;
         }
 
         if (
             promotion.usageLimit !== null &&
-            Number(promotion.usedCount) >=
-                Number(promotion.usageLimit)
+            promotion.usedCount >= promotion.usageLimit
         ) {
             return false;
         }
@@ -439,542 +229,242 @@ export const getActivePromotions = async () => {
     });
 };
 
-// Thêm khuyến mãi.
+//====================================================
+// Thêm khuyến mãi
+//====================================================
+
 export const createPromotion = async (promotionData) => {
-    const promotions = await getPromotions();
+    try {
+        const payload = buildPromotionRequest(promotionData);
 
-    const normalized = validatePromotion(
-        promotionData,
-        promotions
-    );
+        const response = await api.post("/promotions", payload);
 
-    const newId =
-        Math.max(
-            0,
-            ...promotions.map(
-                (promotion) =>
-                    Number(promotion.promotionId) || 0
-            )
-        ) + 1;
-
-    const newPromotion = {
-        promotionId: newId,
-
-        ...normalized,
-
-        usedCount: 0,
-
-        usedBookingCodes: [],
-
-        createdAt: new Date().toISOString()
-    };
-
-    savePromotions([
-        ...promotions,
-        newPromotion
-    ]);
-
-    return newPromotion;
+        return normalizePromotion(response.data);
+    } catch (error) {
+        console.error("Không thể tạo khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
+    }
 };
 
-// Cập nhật khuyến mãi.
-export const updatePromotion = async (
-    id,
-    promotionData
-) => {
-    const promotions = await getPromotions();
+//====================================================
+// Cập nhật khuyến mãi
+//====================================================
 
-    const existingPromotion = promotions.find(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-    );
+export const updatePromotion = async (id, promotionData) => {
+    try {
+        const payload = buildPromotionRequest(promotionData);
 
-    if (!existingPromotion) {
-        throw new Error(
-            "Không tìm thấy khuyến mãi cần cập nhật."
+        const response = await api.put(
+            `/promotions/${Number(id)}`,
+            payload
         );
+
+        return normalizePromotion(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    const normalized = validatePromotion(
-        promotionData,
-        promotions,
-        id
-    );
-
-    // Không được đặt giới hạn thấp hơn số lượt đã sử dụng.
-    const usedCount =
-        Number(existingPromotion.usedCount) || 0;
-
-    if (
-        normalized.usageLimit !== null &&
-        normalized.usageLimit < usedCount
-    ) {
-        throw new Error(
-            `Giới hạn sử dụng không thể thấp hơn ${usedCount} lượt đã được sử dụng.`
-        );
-    }
-
-    const updatedPromotion = {
-        ...existingPromotion,
-
-        ...normalized,
-
-        // Giữ nguyên lịch sử sử dụng.
-        usedCount,
-
-        usedBookingCodes: Array.isArray(
-            existingPromotion.usedBookingCodes
-        )
-            ? existingPromotion.usedBookingCodes
-            : [],
-
-        updatedAt: new Date().toISOString()
-    };
-
-    const updatedPromotions = promotions.map(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-                ? updatedPromotion
-                : promotion
-    );
-
-    savePromotions(updatedPromotions);
-
-    return updatedPromotion;
 };
 
-// Cập nhật trạng thái.
-export const updatePromotionStatus = async (
-    id,
-    status
-) => {
-    if (!PROMOTION_STATUS_OPTIONS.includes(status)) {
-        throw new Error(
-            "Trạng thái khuyến mãi không hợp lệ."
-        );
+//====================================================
+// Cập nhật trạng thái
+//====================================================
+
+export const updatePromotionStatus = async (id, status) => {
+    if (!["Active", "Inactive"].includes(status)) {
+        throw new Error("Trạng thái khuyến mãi không hợp lệ.");
     }
 
-    const promotions = await getPromotions();
-
-    const existingPromotion = promotions.find(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-    );
-
-    if (!existingPromotion) {
-        throw new Error(
-            "Không tìm thấy khuyến mãi."
+    try {
+        const response = await api.patch(
+            `/promotions/${Number(id)}/status`,
+            { status }
         );
+
+        return normalizePromotion(response.data);
+    } catch (error) {
+        console.error("Không thể cập nhật trạng thái:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    const updatedPromotion = {
-        ...existingPromotion,
-
-        status,
-
-        updatedAt: new Date().toISOString()
-    };
-
-    const updatedPromotions = promotions.map(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-                ? updatedPromotion
-                : promotion
-    );
-
-    savePromotions(updatedPromotions);
-
-    return updatedPromotion;
 };
 
-// Xóa khuyến mãi.
+//====================================================
+// Xóa khuyến mãi
+//====================================================
+
 export const deletePromotion = async (id) => {
-    const promotions = await getPromotions();
+    try {
+        await api.delete(`/promotions/${Number(id)}`);
 
-    const existingPromotion = promotions.find(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-    );
-
-    if (!existingPromotion) {
-        throw new Error(
-            "Không tìm thấy khuyến mãi cần xóa."
-        );
+        return true;
+    } catch (error) {
+        console.error("Không thể xóa khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    const usedCount =
-        Number(existingPromotion.usedCount) || 0;
-
-    const usedBookingCodes = Array.isArray(
-        existingPromotion.usedBookingCodes
-    )
-        ? existingPromotion.usedBookingCodes
-        : [];
-
-    // Không xóa promotion đã được booking sử dụng.
-    // Giữ bản ghi để booking cũ vẫn tham chiếu được.
-    if (
-        usedCount > 0 ||
-        usedBookingCodes.length > 0
-    ) {
-        throw new Error(
-            `Không thể xóa khuyến mãi "${existingPromotion.promotionCode}" vì đã có ${Math.max(
-                usedCount,
-                usedBookingCodes.length
-            )} lượt sử dụng. Bạn có thể chuyển trạng thái sang Ngừng hoạt động thay vì xóa.`
-        );
-    }
-
-    const updatedPromotions = promotions.filter(
-        (promotion) =>
-            String(promotion.promotionId) !== String(id)
-    );
-
-    savePromotions(updatedPromotions);
-
-    return existingPromotion;
 };
 
-// Tính số tiền được giảm.
+//====================================================
+// Tính số tiền được giảm
+//====================================================
+
 export const calculatePromotionDiscount = (
     promotion,
     orderAmount
 ) => {
     const amount = Number(orderAmount);
 
-    if (
-        !Number.isSafeInteger(amount) ||
-        amount < 0
-    ) {
-        throw new Error(
-            "Giá trị đơn hàng không hợp lệ."
-        );
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new Error("Giá trị đơn hàng không hợp lệ.");
     }
 
     if (!promotion) {
-        throw new Error(
-            "Không tìm thấy thông tin khuyến mãi."
-        );
+        throw new Error("Không tìm thấy thông tin khuyến mãi.");
     }
 
-    const discountValue = Number(
-        promotion.discountValue
-    );
+    const discountValue = Number(promotion.discountValue);
 
-    if (
-        !Number.isSafeInteger(discountValue) ||
-        discountValue <= 0
-    ) {
-        throw new Error(
-            "Giá trị giảm giá của khuyến mãi không hợp lệ."
-        );
+    if (!Number.isFinite(discountValue) || discountValue <= 0) {
+        throw new Error("Giá trị giảm giá không hợp lệ.");
     }
 
     let discountAmount = 0;
 
     if (promotion.discountType === "Percentage") {
-        discountAmount = Math.floor(
+        discountAmount = Math.round(
             (amount * discountValue) / 100
         );
 
         if (promotion.maxDiscountAmount !== null) {
-            const maxDiscount = Number(
-                promotion.maxDiscountAmount
-            );
+            const maxDiscount = Number(promotion.maxDiscountAmount);
 
-            if (
-                Number.isSafeInteger(maxDiscount) &&
-                maxDiscount > 0
-            ) {
+            if (Number.isFinite(maxDiscount) && maxDiscount > 0) {
                 discountAmount = Math.min(
                     discountAmount,
                     maxDiscount
                 );
             }
         }
-
     } else if (promotion.discountType === "Fixed") {
         discountAmount = discountValue;
-
     } else {
-        throw new Error(
-            "Loại giảm giá không hợp lệ."
-        );
+        throw new Error("Loại giảm giá không hợp lệ.");
     }
 
     return Math.min(amount, discountAmount);
 };
 
-// Kiểm tra mã khuyến mãi.
-export const validatePromotionCode = async (
-    code,
-    orderAmount
-) => {
-    const normalizedCode = normalizePromotionCode(
-        code
-    );
+//====================================================
+// Kiểm tra mã khuyến mãi từ Backend
+//====================================================
+
+export const validatePromotionCode = async (code, orderAmount) => {
+    const normalizedCode = String(code || "")
+        .trim()
+        .toUpperCase();
 
     const amount = Number(orderAmount);
 
     if (!normalizedCode) {
-        throw new Error(
-            "Vui lòng nhập mã khuyến mãi."
-        );
+        throw new Error("Vui lòng nhập mã khuyến mãi.");
     }
 
-    if (
-        !Number.isSafeInteger(amount) ||
-        amount <= 0
-    ) {
-        throw new Error(
-            "Tổng giá trị đơn hàng không hợp lệ."
-        );
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error("Tổng giá trị đơn hàng không hợp lệ.");
     }
 
-    const promotions = await getPromotions();
+    try {
+        // GET công khai từ Backend.
+        const promotions = await getPromotions({
+            keyword: normalizedCode,
+            status: "Active"
+        });
 
-    const promotion = promotions.find(
-        (item) =>
-            normalizePromotionCode(
-                item.promotionCode
-            ) === normalizedCode
-    );
-
-    if (!promotion) {
-        throw new Error(
-            "Mã khuyến mãi không tồn tại."
+        const promotion = promotions.find(
+            (item) =>
+                item.promotionCode.toUpperCase() === normalizedCode
         );
-    }
 
-    if (promotion.status !== "Active") {
-        throw new Error(
-            "Mã khuyến mãi hiện không hoạt động."
+        if (!promotion) {
+            throw new Error("Mã khuyến mãi không tồn tại hoặc không hoạt động.");
+        }
+
+        if (!isPromotionInDateRange(promotion)) {
+            throw new Error(
+                "Mã khuyến mãi chưa có hiệu lực hoặc đã hết hạn."
+            );
+        }
+
+        if (
+            promotion.usageLimit !== null &&
+            promotion.usedCount >= promotion.usageLimit
+        ) {
+            throw new Error("Mã khuyến mãi đã hết lượt sử dụng.");
+        }
+
+        if (amount < promotion.minOrderValue) {
+            throw new Error(
+                `Đơn hàng phải có giá trị tối thiểu ${new Intl.NumberFormat(
+                    "vi-VN"
+                ).format(promotion.minOrderValue)}đ để sử dụng mã này.`
+            );
+        }
+
+        const discountAmount = calculatePromotionDiscount(
+            promotion,
+            amount
         );
+
+        if (discountAmount <= 0) {
+            throw new Error(
+                "Mã khuyến mãi không tạo ra giá trị giảm hợp lệ."
+            );
+        }
+
+        return {
+            promotion,
+            discountAmount,
+            finalAmount: amount - discountAmount
+        };
+    } catch (error) {
+        console.error("Không thể kiểm tra mã khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
     }
-
-    if (!isPromotionInDateRange(promotion)) {
-        throw new Error(
-            "Mã khuyến mãi chưa có hiệu lực hoặc đã hết hạn."
-        );
-    }
-
-    if (
-        promotion.usageLimit !== null &&
-        Number(promotion.usedCount) >=
-            Number(promotion.usageLimit)
-    ) {
-        throw new Error(
-            "Mã khuyến mãi đã hết lượt sử dụng."
-        );
-    }
-
-    if (
-        amount < Number(promotion.minOrderValue || 0)
-    ) {
-        throw new Error(
-            `Đơn hàng phải có giá trị tối thiểu ${new Intl.NumberFormat(
-                "vi-VN"
-            ).format(
-                promotion.minOrderValue
-            )}đ để sử dụng mã này.`
-        );
-    }
-
-    const discountAmount = calculatePromotionDiscount(
-        promotion,
-        amount
-    );
-
-    if (discountAmount <= 0) {
-        throw new Error(
-            "Mã khuyến mãi không tạo ra giá trị giảm hợp lệ."
-        );
-    }
-
-    return {
-        promotion,
-        discountAmount,
-        finalAmount: amount - discountAmount
-    };
 };
 
-// Ghi nhận lượt sử dụng mã khuyến mãi.
-export const increasePromotionUsage = async (
-    id,
-    bookingCode = null
-) => {
-    const promotions = await getPromotions();
+//====================================================
+// Thống kê khuyến mãi từ Backend
+//====================================================
 
-    const existingPromotion = promotions.find(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-    );
-
-    if (!existingPromotion) {
-        throw new Error(
-            "Không tìm thấy khuyến mãi."
-        );
-    }
-
-    const usedBookingCodes = Array.isArray(
-        existingPromotion.usedBookingCodes
-    )
-        ? existingPromotion.usedBookingCodes
-        : [];
-
-    const normalizedBookingCode = bookingCode
-        ? String(bookingCode)
-        : null;
-
-    // Booking đã được ghi nhận thì không tăng lượt lần nữa.
-    if (
-        normalizedBookingCode &&
-        usedBookingCodes.includes(normalizedBookingCode)
-    ) {
-        return existingPromotion;
-    }
-
-    if (existingPromotion.status !== "Active") {
-        throw new Error(
-            "Khuyến mãi hiện không hoạt động."
-        );
-    }
-
-    if (!isPromotionInDateRange(existingPromotion)) {
-        throw new Error(
-            "Khuyến mãi đã hết hạn hoặc chưa có hiệu lực."
-        );
-    }
-
-    const usedCount =
-        Number(existingPromotion.usedCount) || 0;
-
-    if (
-        existingPromotion.usageLimit !== null &&
-        usedCount >= Number(existingPromotion.usageLimit)
-    ) {
-        throw new Error(
-            "Khuyến mãi đã hết lượt sử dụng."
-        );
-    }
-
-    const updatedPromotion = {
-        ...existingPromotion,
-
-        usedCount: usedCount + 1,
-
-        usedBookingCodes: normalizedBookingCode
-            ? [
-                ...usedBookingCodes,
-                normalizedBookingCode
-            ]
-            : usedBookingCodes,
-
-        updatedAt: new Date().toISOString()
-    };
-
-    const updatedPromotions = promotions.map(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-                ? updatedPromotion
-                : promotion
-    );
-
-    savePromotions(updatedPromotions);
-
-    return updatedPromotion;
-};
-
-// Hoàn lại lượt sử dụng khuyến mãi khi hủy booking.
-export const decreasePromotionUsage = async (
-    id,
-    bookingCode
-) => {
-    if (!bookingCode) {
-        throw new Error(
-            "Thiếu mã đơn đặt vé để hoàn lượt khuyến mãi."
-        );
-    }
-
-    const promotions = await getPromotions();
-
-    const existingPromotion = promotions.find(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-    );
-
-    if (!existingPromotion) {
-        throw new Error(
-            "Không tìm thấy khuyến mãi cần hoàn lượt."
-        );
-    }
-
-    const usedBookingCodes = Array.isArray(
-        existingPromotion.usedBookingCodes
-    )
-        ? existingPromotion.usedBookingCodes
-        : [];
-
-    const normalizedBookingCode = String(
-        bookingCode
-    );
-
-    // Chưa ghi nhận hoặc đã hoàn trước đó thì không trừ tiếp.
-    if (
-        !usedBookingCodes.includes(normalizedBookingCode)
-    ) {
-        return existingPromotion;
-    }
-
-    const updatedPromotion = {
-        ...existingPromotion,
-
-        usedCount: Math.max(
-            0,
-            (Number(existingPromotion.usedCount) || 0) - 1
-        ),
-
-        usedBookingCodes: usedBookingCodes.filter(
-            (code) =>
-                code !== normalizedBookingCode
-        ),
-
-        updatedAt: new Date().toISOString()
-    };
-
-    const updatedPromotions = promotions.map(
-        (promotion) =>
-            String(promotion.promotionId) === String(id)
-                ? updatedPromotion
-                : promotion
-    );
-
-    savePromotions(updatedPromotions);
-
-    return updatedPromotion;
-};
-
-// Thống kê khuyến mãi.
 export const getPromotionStatistics = async () => {
-    const promotions = await getPromotions();
+    try {
+        const response = await api.get("/promotions/statistics");
 
-    return {
-        total: promotions.length,
+        return {
+            total: Number(response.data?.totalPromotions) || 0,
+            active: Number(response.data?.activePromotions) || 0,
+            inactive: Number(response.data?.inactivePromotions) || 0,
+            totalUsed: Number(response.data?.totalUsed) || 0
+        };
+    } catch (error) {
+        console.error("Không thể tải thống kê khuyến mãi:", error);
+        throw new Error(getErrorMessage(error));
+    }
+};
 
-        active: promotions.filter(
-            (promotion) =>
-                promotion.status === "Active"
-        ).length,
+//====================================================
+// Lịch sử sử dụng khuyến mãi
+// Backend tự tăng UsedCount khi tạo Booking thành công.
+// Không cập nhật lượt sử dụng thủ công ở Frontend.
+//====================================================
 
-        inactive: promotions.filter(
-            (promotion) =>
-                promotion.status === "Inactive"
-        ).length,
+export const increasePromotionUsage = async () => {
+    throw new Error(
+        "Lượt sử dụng khuyến mãi được Backend ghi nhận tự động khi đặt vé thành công."
+    );
+};
 
-        totalUsed: promotions.reduce(
-            (total, promotion) =>
-                total + (Number(promotion.usedCount) || 0),
-            0
-        )
-    };
+export const decreasePromotionUsage = async () => {
+    throw new Error(
+        "Chức năng hoàn lượt khuyến mãi cần được xử lý thông qua nghiệp vụ hủy Booking ở Backend."
+    );
 };
