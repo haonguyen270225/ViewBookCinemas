@@ -17,7 +17,6 @@ const UI_STATUS_TO_API = {
     "Ngừng chiếu": "Ended"
 };
 
-// Chuẩn hóa lỗi API
 const getErrorMessage = (error, defaultMessage) => {
     const status = error.response?.status;
     const responseData = error.response?.data;
@@ -35,15 +34,16 @@ const getErrorMessage = (error, defaultMessage) => {
     }
 
     if (responseData?.errors) {
-        return Object.values(responseData.errors)
-            .flat()
-            .join("\n");
+        return Object.values(responseData.errors).flat().join("\n");
     }
 
     return error.message || defaultMessage;
 };
 
-// Chuyển dữ liệu API sang cấu trúc giao diện hiện tại
+// =====================================================
+// MAP API RESPONSE
+// =====================================================
+
 const mapMovieFromApi = (movie) => ({
     id: movie.movieId,
     movieId: movie.movieId,
@@ -67,7 +67,6 @@ const mapMovieFromApi = (movie) => ({
 
     ageRating: movie.ageRating || "",
 
-    // Database hiện lưu Language, chưa có Country.
     country: movie.language || "",
     language: movie.language || "",
 
@@ -80,7 +79,6 @@ const mapMovieFromApi = (movie) => ({
 
     description: movie.description || "",
 
-    // Backend hiện chưa có hai trường này.
     rating: null,
     isFeatured: false,
 
@@ -88,7 +86,10 @@ const mapMovieFromApi = (movie) => ({
     updatedAt: movie.updatedAt
 });
 
-// Lấy danh sách thể loại đang hoạt động
+// =====================================================
+// GENRE API
+// =====================================================
+
 export const getActiveGenres = async () => {
     try {
         const response = await api.get("/genres");
@@ -111,7 +112,10 @@ export const getActiveGenres = async () => {
     }
 };
 
-// Chuyển dữ liệu giao diện thành DTO backend
+// =====================================================
+// MAP FRONTEND DATA TO BACKEND DTO
+// =====================================================
+
 const mapMovieToApi = async (movieData) => {
     const activeGenres = await getActiveGenres();
 
@@ -144,6 +148,15 @@ const mapMovieToApi = async (movieData) => {
         throw new Error("Vui lòng chọn ít nhất một thể loại hợp lệ.");
     }
 
+    const movieVersions = (movieData.movieVersions || []).map((version) => ({
+        versionName: version.versionName?.trim() || "",
+        audioLanguage: version.audioLanguage?.trim() || "",
+        subtitleLanguage:
+            version.subtitleLanguage?.trim() || null,
+        versionType: version.versionType || "Original",
+        status: version.status !== false
+    }));
+
     return {
         title: movieData.title?.trim() || "",
         description: movieData.description?.trim() || null,
@@ -155,7 +168,6 @@ const mapMovieToApi = async (movieData) => {
 
         ageRating: movieData.ageRating || null,
 
-        // Frontend hiện có trường country; backend lưu vào Language.
         language:
             movieData.language?.trim() ||
             movieData.country?.trim() ||
@@ -175,7 +187,10 @@ const mapMovieToApi = async (movieData) => {
             movieData.status ||
             "ComingSoon",
 
-        genreIds: uniqueGenreIds
+        genreIds: uniqueGenreIds,
+
+        // Phiên bản phim được gửi cùng yêu cầu tạo phim.
+        movieVersions
     };
 };
 
@@ -183,7 +198,6 @@ const mapMovieToApi = async (movieData) => {
 // MOVIE CRUD
 // =====================================================
 
-// Lấy tất cả phim
 export const getMovies = async () => {
     try {
         const response = await api.get("/movies");
@@ -193,15 +207,11 @@ export const getMovies = async () => {
         console.error("Không thể tải danh sách phim:", error);
 
         throw new Error(
-            getErrorMessage(
-                error,
-                "Không thể tải danh sách phim."
-            )
+            getErrorMessage(error, "Không thể tải danh sách phim.")
         );
     }
 };
 
-// Lấy phim theo ID
 export const getMovieById = async (id) => {
     try {
         const response = await api.get(`/movies/${id}`);
@@ -211,15 +221,11 @@ export const getMovieById = async (id) => {
         console.error("Không thể tải thông tin phim:", error);
 
         throw new Error(
-            getErrorMessage(
-                error,
-                "Không thể tải thông tin phim."
-            )
+            getErrorMessage(error, "Không thể tải thông tin phim.")
         );
     }
 };
 
-// Tìm kiếm phim
 export const searchMovies = async (keyword) => {
     try {
         const response = await api.get("/movies/search", {
@@ -231,15 +237,11 @@ export const searchMovies = async (keyword) => {
         console.error("Không thể tìm kiếm phim:", error);
 
         throw new Error(
-            getErrorMessage(
-                error,
-                "Không thể tìm kiếm phim."
-            )
+            getErrorMessage(error, "Không thể tìm kiếm phim.")
         );
     }
 };
 
-// Thêm phim
 export const createMovie = async (movieData) => {
     try {
         const payload = await mapMovieToApi(movieData);
@@ -256,15 +258,11 @@ export const createMovie = async (movieData) => {
     }
 };
 
-// Cập nhật phim
 export const updateMovie = async (id, movieData) => {
     try {
         const payload = await mapMovieToApi(movieData);
 
-        const response = await api.put(
-            `/movies/${id}`,
-            payload
-        );
+        const response = await api.put(`/movies/${id}`, payload);
 
         return mapMovieFromApi(response.data);
     } catch (error) {
@@ -276,7 +274,6 @@ export const updateMovie = async (id, movieData) => {
     }
 };
 
-// Xóa phim
 export const deleteMovie = async (id) => {
     try {
         await api.delete(`/movies/${id}`);
