@@ -137,7 +137,6 @@ namespace ViewBookCinemas.API.Services.Implementations
 
                 _context.Movies.Add(movie);
 
-                // Lưu phim để lấy MovieId.
                 await _context.SaveChangesAsync();
 
                 var versions = movieVersions.Select(version =>
@@ -157,7 +156,6 @@ namespace ViewBookCinemas.API.Services.Implementations
 
                 _context.MovieVersions.AddRange(versions);
 
-                // Lưu các phiên bản phim.
                 await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();
@@ -219,6 +217,7 @@ namespace ViewBookCinemas.API.Services.Implementations
             return await GetMovieByIdAsync(id);
         }
 
+        // Xóa phim cùng các dữ liệu liên kết không có lịch sử nghiệp vụ.
         public async Task<bool> DeleteMovieAsync(int id)
         {
             var movie = await _context.Movies
@@ -229,11 +228,49 @@ namespace ViewBookCinemas.API.Services.Implementations
                 return false;
             }
 
-            _context.Movies.Remove(movie);
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                // 1. Xóa liên kết phim - diễn viên.
+                var movieActors = await _context.MovieActors
+                    .Where(item => item.MovieId == id)
+                    .ToListAsync();
 
-            return true;
+                _context.MovieActors.RemoveRange(movieActors);
+
+                // 2. Xóa liên kết phim - thể loại.
+                var movieGenres = await _context.MovieGenres
+                    .Where(item => item.MovieId == id)
+                    .ToListAsync();
+
+                _context.MovieGenres.RemoveRange(movieGenres);
+
+                // 3. Xóa các phiên bản phim.
+                // Nếu phiên bản đang được sử dụng trong Showtimes,
+                // khóa ngoại sẽ chặn và transaction sẽ rollback.
+                var movieVersions = await _context.MovieVersions
+                    .Where(item => item.MovieId == id)
+                    .ToListAsync();
+
+                _context.MovieVersions.RemoveRange(movieVersions);
+
+                // 4. Xóa phim.
+                _context.Movies.Remove(movie);
+
+                // Lưu toàn bộ thay đổi trong cùng transaction.
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
+                return true;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
     }
 }
