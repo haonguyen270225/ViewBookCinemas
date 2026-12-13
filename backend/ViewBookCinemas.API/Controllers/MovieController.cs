@@ -20,7 +20,6 @@ namespace ViewBookCinemas.API.Controllers
             _movieService = movieService;
         }
 
-        // Convert Entity to Response DTO
         private static MovieResponseDto MapToResponse(Movie movie)
         {
             return new MovieResponseDto
@@ -51,7 +50,6 @@ namespace ViewBookCinemas.API.Controllers
             };
         }
 
-        // Convert Request DTO to Entity
         private static Movie MapToEntity(MovieRequestDto request)
         {
             return new Movie
@@ -70,7 +68,6 @@ namespace ViewBookCinemas.API.Controllers
             };
         }
 
-        // Validate genre IDs
         private async Task<IActionResult?> ValidateGenreIdsAsync(
             List<int>? genreIds)
         {
@@ -113,13 +110,50 @@ namespace ViewBookCinemas.API.Controllers
             return null;
         }
 
+        private IActionResult? ValidateMovieVersions(
+            Models.DTOs.MovieVersion.MovieVersionRequestDto[]? versions)
+        {
+            if (versions == null || versions.Length == 0)
+            {
+                return BadRequest(new
+                {
+                    message = "Vui lòng thêm ít nhất một phiên bản phim."
+                });
+            }
+
+            foreach (var version in versions)
+            {
+                if (string.IsNullOrWhiteSpace(version.VersionName) ||
+                    string.IsNullOrWhiteSpace(version.AudioLanguage) ||
+                    string.IsNullOrWhiteSpace(version.VersionType))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Thông tin phiên bản phim chưa đầy đủ."
+                    });
+                }
+
+                if (version.VersionName.Trim().Length > 100 ||
+                    version.AudioLanguage.Trim().Length > 50 ||
+                    (version.SubtitleLanguage?.Trim().Length ?? 0) > 50 ||
+                    version.VersionType.Trim().Length > 20)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Thông tin phiên bản phim vượt quá độ dài cho phép."
+                    });
+                }
+            }
+
+            return null;
+        }
+
         // GET: api/movies
         [HttpGet]
         [AllowAnonymous]
         public async Task<IActionResult> GetAllMovies()
         {
             var movies = await _movieService.GetAllMoviesAsync();
-
             return Ok(movies.Select(MapToResponse));
         }
 
@@ -176,7 +210,6 @@ namespace ViewBookCinemas.API.Controllers
             }
 
             var movies = await _movieService.GetMoviesByGenreAsync(genreId);
-
             return Ok(movies.Select(MapToResponse));
         }
 
@@ -186,7 +219,6 @@ namespace ViewBookCinemas.API.Controllers
         public async Task<IActionResult> GetNowShowingMovies()
         {
             var movies = await _movieService.GetNowShowingMoviesAsync();
-
             return Ok(movies.Select(MapToResponse));
         }
 
@@ -196,7 +228,6 @@ namespace ViewBookCinemas.API.Controllers
         public async Task<IActionResult> GetComingSoonMovies()
         {
             var movies = await _movieService.GetComingSoonMoviesAsync();
-
             return Ok(movies.Select(MapToResponse));
         }
 
@@ -225,11 +256,21 @@ namespace ViewBookCinemas.API.Controllers
                 return genreValidation;
             }
 
+            var versionValidation = ValidateMovieVersions(
+                request.MovieVersions?.ToArray()
+            );
+
+            if (versionValidation != null)
+            {
+                return versionValidation;
+            }
+
             var movie = MapToEntity(request);
 
             var createdMovie = await _movieService.CreateMovieAsync(
                 movie,
-                request.GenreIds
+                request.GenreIds,
+                request.MovieVersions
             );
 
             return CreatedAtAction(
