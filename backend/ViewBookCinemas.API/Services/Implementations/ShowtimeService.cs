@@ -167,7 +167,6 @@ namespace ViewBookCinemas.API.Services.Implementations
 
                 await _context.SaveChangesAsync();
 
-                // Initialize seat instances for this showtime.
                 await InitializeMissingShowtimeSeatsAsync(
                     showtime.ShowtimeId,
                     showtime.RoomId
@@ -237,8 +236,6 @@ namespace ViewBookCinemas.API.Services.Implementations
 
                 await _context.SaveChangesAsync();
 
-                // Also repairs missing seat records for an existing showtime.
-                // Existing seat statuses are never overwritten.
                 await InitializeMissingShowtimeSeatsAsync(
                     showtime.ShowtimeId,
                     showtime.RoomId
@@ -272,31 +269,64 @@ namespace ViewBookCinemas.API.Services.Implementations
                 return false;
             }
 
-            var hasRelatedTickets = await _context.Database
-                .SqlQuery<int>(
-                    $"SELECT COUNT(*) AS [Value] FROM dbo.ShowtimeSeat WHERE ShowtimeId = {showtimeId}"
-                )
-                .SingleAsync();
-
-            if (hasRelatedTickets > 0)
-            {
-                throw new InvalidOperationException(
-                    "Không thể xóa lịch chiếu vì đã có dữ liệu ghế của suất chiếu."
-                );
-            }
-
-            _context.Showtimes.Remove(showtime);
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
 
             try
             {
+                // Only block deletion when actual booking history exists.
+                // Generated ShowtimeSeat records alone are not booked tickets.
+                var hasBookingHistory = await (
+                    from bookingSeat in _context.BookingSeats.AsNoTracking()
+                    join showtimeSeat in _context.ShowtimeSeats.AsNoTracking()
+                        on bookingSeat.ShowtimeSeatId equals showtimeSeat.ShowtimeSeatId
+                    where showtimeSeat.ShowtimeId == showtimeId
+                    select bookingSeat.BookingSeatId
+                ).AnyAsync();
+
+                if (hasBookingHistory)
+                {
+                    throw new InvalidOperationException(
+                        "Không thể xóa lịch chiếu vì đã có lịch sử đặt vé. " +
+                        "Để bảo toàn dữ liệu giao dịch, vui lòng chuyển trạng thái lịch chiếu thành Đã hủy."
+                    );
+                }
+
+                // Remove generated seat records before deleting the showtime.
+                var showtimeSeats = await _context.ShowtimeSeats
+                    .Where(item => item.ShowtimeId == showtimeId)
+                    .ToListAsync();
+
+                if (showtimeSeats.Count > 0)
+                {
+                    _context.ShowtimeSeats.RemoveRange(showtimeSeats);
+                }
+
+                _context.Showtimes.Remove(showtime);
+
                 await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
                 return true;
+            }
+            catch (InvalidOperationException)
+            {
+                await transaction.RollbackAsync();
+                throw;
             }
             catch (DbUpdateException)
             {
+                await transaction.RollbackAsync();
+
                 throw new InvalidOperationException(
-                    "Không thể xóa lịch chiếu vì dữ liệu đang được sử dụng."
+                    "Không thể xóa lịch chiếu vì dữ liệu đang được sử dụng hoặc có liên kết khóa ngoại."
                 );
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
             }
         }
 
