@@ -217,7 +217,7 @@ namespace ViewBookCinemas.API.Services.Implementations
             return await GetMovieByIdAsync(id);
         }
 
-        // Xóa phim cùng các dữ liệu liên kết không có lịch sử nghiệp vụ.
+        // Xóa phim nhưng bảo toàn lịch chiếu và lịch sử nghiệp vụ.
         public async Task<bool> DeleteMovieAsync(int id)
         {
             var movie = await _context.Movies
@@ -233,33 +233,48 @@ namespace ViewBookCinemas.API.Services.Implementations
 
             try
             {
-                // 1. Xóa liên kết phim - diễn viên.
+                // 1. Kiểm tra phim có phiên bản đang được lịch chiếu sử dụng không.
+                // Không xóa phiên bản nếu đã có Showtime tham chiếu.
+                var hasShowtimes = await _context.Showtimes
+                    .AnyAsync(showtime =>
+                        _context.MovieVersions.Any(version =>
+                            version.MovieId == id &&
+                            version.MovieVersionId == showtime.MovieVersionId
+                        )
+                    );
+
+                if (hasShowtimes)
+                {
+                    throw new InvalidOperationException(
+                        "Không thể xóa phim vì một hoặc nhiều phiên bản của phim đã được sử dụng trong lịch chiếu. " +
+                        "Để bảo toàn lịch chiếu và lịch sử đặt vé, vui lòng chuyển trạng thái phim thành 'Ngừng chiếu'."
+                    );
+                }
+
+                // 2. Xóa liên kết phim - diễn viên.
                 var movieActors = await _context.MovieActors
                     .Where(item => item.MovieId == id)
                     .ToListAsync();
 
                 _context.MovieActors.RemoveRange(movieActors);
 
-                // 2. Xóa liên kết phim - thể loại.
+                // 3. Xóa liên kết phim - thể loại.
                 var movieGenres = await _context.MovieGenres
                     .Where(item => item.MovieId == id)
                     .ToListAsync();
 
                 _context.MovieGenres.RemoveRange(movieGenres);
 
-                // 3. Xóa các phiên bản phim.
-                // Nếu phiên bản đang được sử dụng trong Showtimes,
-                // khóa ngoại sẽ chặn và transaction sẽ rollback.
+                // 4. Chỉ xóa phiên bản khi không có lịch chiếu tham chiếu.
                 var movieVersions = await _context.MovieVersions
                     .Where(item => item.MovieId == id)
                     .ToListAsync();
 
                 _context.MovieVersions.RemoveRange(movieVersions);
 
-                // 4. Xóa phim.
+                // 5. Xóa phim.
                 _context.Movies.Remove(movie);
 
-                // Lưu toàn bộ thay đổi trong cùng transaction.
                 await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();

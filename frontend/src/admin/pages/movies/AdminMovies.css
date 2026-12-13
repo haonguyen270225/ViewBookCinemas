@@ -966,3 +966,87 @@
         transition: none;
     }
 }
+
+/* =========================================
+   MOVIE VERSIONS
+========================================= */
+
+.admin-movie-version-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.admin-movie-version-heading > button,
+.admin-movie-version-card-header > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border: 1px solid #e53945;
+    border-radius: 6px;
+    background: #fff;
+    color: #e53945;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.admin-movie-version-heading > button:hover {
+    background: #fff0f1;
+}
+
+.admin-movie-version-card {
+    margin-top: 12px;
+    padding: 15px;
+    border: 1px solid #e2e5ec;
+    border-radius: 9px;
+    background: #fafbfc;
+}
+
+.admin-movie-version-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 15px;
+}
+
+.admin-movie-version-card-header strong {
+    font-size: 12px;
+}
+
+.admin-movie-version-card-header > button {
+    border-color: #f1c5c8;
+    color: #e53945;
+}
+
+.admin-movie-version-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.admin-movie-version-grid .full {
+    grid-column: 1 / -1;
+}
+
+.admin-layout[data-theme="dark"] .admin-movie-version-card {
+    border-color: #343e52;
+    background: #222a3b;
+}
+
+.admin-layout[data-theme="dark"] .admin-movie-version-heading > button,
+.admin-layout[data-theme="dark"] .admin-movie-version-card-header > button {
+    background: #222a3b;
+}
+
+@media (max-width: 600px) {
+    .admin-movie-version-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-movie-version-grid .full {
+        grid-column: auto;
+    }
+}

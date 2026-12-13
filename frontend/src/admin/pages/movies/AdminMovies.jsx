@@ -25,6 +25,20 @@ const AGE_RATING_OPTIONS = [
     "T18"
 ];
 
+const VERSION_TYPE_OPTIONS = [
+    { value: "Original", label: "Bản gốc" },
+    { value: "Subtitled", label: "Phụ đề" },
+    { value: "Dubbed", label: "Lồng tiếng" }
+];
+
+const createEmptyMovieVersion = () => ({
+    versionName: "2D - Bản gốc",
+    audioLanguage: "Tiếng Việt",
+    subtitleLanguage: "",
+    versionType: "Original",
+    status: true
+});
+
 const EMPTY_FORM = {
     title: "",
     posterUrl: "",
@@ -37,7 +51,8 @@ const EMPTY_FORM = {
     status: "Sắp chiếu",
     releaseDate: "",
     endDate: "",
-    description: ""
+    description: "",
+    movieVersions: [createEmptyMovieVersion()]
 };
 
 // Định dạng ngày
@@ -133,7 +148,6 @@ function AdminMovies() {
     // FILTER OPTIONS
     // =====================================================
 
-    // Danh sách thể loại lấy từ Genres API
     const genres = useMemo(() => {
         return availableGenres
             .map((genre) => genre.name)
@@ -141,7 +155,6 @@ function AdminMovies() {
             .sort((a, b) => a.localeCompare(b, "vi"));
     }, [availableGenres]);
 
-    // Danh sách ngôn ngữ lấy từ dữ liệu phim
     const languages = useMemo(() => {
         const allLanguages = movies
             .map((movie) => movie.language)
@@ -222,7 +235,12 @@ function AdminMovies() {
     // Mở form thêm phim
     const handleOpenCreate = () => {
         setEditingMovie(null);
-        setFormData({ ...EMPTY_FORM });
+
+        setFormData({
+            ...EMPTY_FORM,
+            movieVersions: [createEmptyMovieVersion()]
+        });
+
         setIsModalOpen(true);
     };
 
@@ -231,6 +249,7 @@ function AdminMovies() {
         setEditingMovie(movie);
 
         setFormData({
+            ...EMPTY_FORM,
             title: movie.title || "",
             posterUrl: movie.posterUrl || movie.poster || "",
             trailerUrl: movie.trailerUrl || "",
@@ -242,7 +261,8 @@ function AdminMovies() {
             status: movie.status || "Sắp chiếu",
             releaseDate: normalizeDate(movie.releaseDate),
             endDate: normalizeDate(movie.endDate),
-            description: movie.description || ""
+            description: movie.description || "",
+            movieVersions: []
         });
 
         setIsModalOpen(true);
@@ -254,7 +274,10 @@ function AdminMovies() {
 
         setIsModalOpen(false);
         setEditingMovie(null);
-        setFormData({ ...EMPTY_FORM });
+        setFormData({
+            ...EMPTY_FORM,
+            movieVersions: [createEmptyMovieVersion()]
+        });
     };
 
     // =====================================================
@@ -267,6 +290,46 @@ function AdminMovies() {
         setFormData((current) => ({
             ...current,
             [name]: value
+        }));
+    };
+
+    // Thay đổi thông tin phiên bản
+    const handleVersionChange = (index, field, value) => {
+        setFormData((current) => ({
+            ...current,
+            movieVersions: current.movieVersions.map((version, i) =>
+                i === index
+                    ? {
+                        ...version,
+                        [field]: value
+                    }
+                    : version
+            )
+        }));
+    };
+
+    // Thêm phiên bản
+    const handleAddVersion = () => {
+        setFormData((current) => ({
+            ...current,
+            movieVersions: [
+                ...current.movieVersions,
+                {
+                    ...createEmptyMovieVersion(),
+                    versionName: "",
+                    subtitleLanguage: ""
+                }
+            ]
+        }));
+    };
+
+    // Xóa phiên bản
+    const handleRemoveVersion = (index) => {
+        setFormData((current) => ({
+            ...current,
+            movieVersions: current.movieVersions.filter(
+                (_, i) => i !== index
+            )
         }));
     };
 
@@ -340,6 +403,33 @@ function AdminMovies() {
             return;
         }
 
+        // Chỉ kiểm tra phiên bản khi thêm phim mới
+        if (!editingMovie) {
+            if (
+                !Array.isArray(formData.movieVersions) ||
+                formData.movieVersions.length === 0
+            ) {
+                alert("Vui lòng thêm ít nhất một phiên bản phim.");
+                return;
+            }
+
+            const invalidVersion = formData.movieVersions.some(
+                (version) =>
+                    !version.versionName?.trim() ||
+                    !version.audioLanguage?.trim() ||
+                    !VERSION_TYPE_OPTIONS.some(
+                        (option) => option.value === version.versionType
+                    )
+            );
+
+            if (invalidVersion) {
+                alert(
+                    "Vui lòng nhập đầy đủ tên phiên bản, ngôn ngữ âm thanh và loại phiên bản."
+                );
+                return;
+            }
+        }
+
         // Giữ poster hiện tại nếu không nhập URL mới
         const currentPoster =
             formData.posterUrl.trim() ||
@@ -371,7 +461,20 @@ function AdminMovies() {
 
             endDate: formData.endDate || null,
 
-            description: formData.description.trim()
+            description: formData.description.trim(),
+
+            // Phiên bản chỉ được gửi khi tạo phim mới.
+            // Khi chỉnh sửa, không yêu cầu thay đổi phiên bản hiện có.
+            movieVersions: editingMovie
+                ? []
+                : formData.movieVersions.map((version) => ({
+                    versionName: version.versionName.trim(),
+                    audioLanguage: version.audioLanguage.trim(),
+                    subtitleLanguage:
+                        version.subtitleLanguage.trim(),
+                    versionType: version.versionType,
+                    status: version.status
+                }))
         };
 
         setIsSaving(true);
@@ -407,7 +510,11 @@ function AdminMovies() {
 
             setIsModalOpen(false);
             setEditingMovie(null);
-            setFormData({ ...EMPTY_FORM });
+
+            setFormData({
+                ...EMPTY_FORM,
+                movieVersions: [createEmptyMovieVersion()]
+            });
         } catch (error) {
             console.error("Không thể lưu thông tin phim:", error);
 
@@ -944,6 +1051,171 @@ function AdminMovies() {
                                         Nếu có nhiều thể loại, phân cách bằng dấu phẩy.
                                     </small>
                                 </div>
+
+                                {/* Phiên bản phim */}
+                                {!editingMovie && (
+                                    <div className="admin-movie-form-group full">
+                                        <div className="admin-movie-version-heading">
+                                            <div>
+                                                <label>
+                                                    Phiên bản phim *
+                                                </label>
+
+                                                <small>
+                                                    Thêm các phiên bản mà khách hàng có thể lựa chọn khi đặt vé.
+                                                </small>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className="admin-movie-version-add"
+                                                onClick={handleAddVersion}
+                                            >
+                                                <i className="bi bi-plus-lg"></i>
+                                                Thêm phiên bản
+                                            </button>
+                                        </div>
+
+                                        <div className="admin-movie-version-list">
+                                            {formData.movieVersions.map(
+                                                (version, index) => (
+                                                    <div
+                                                        className="admin-movie-version-card"
+                                                        key={index}
+                                                    >
+                                                        <div className="admin-movie-version-card-header">
+                                                            <strong>
+                                                                Phiên bản {index + 1}
+                                                            </strong>
+
+                                                            {formData.movieVersions.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="admin-movie-version-remove"
+                                                                    onClick={() =>
+                                                                        handleRemoveVersion(index)
+                                                                    }
+                                                                    title="Xóa phiên bản"
+                                                                >
+                                                                    <i className="bi bi-trash3"></i>
+                                                                    Xóa
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="admin-movie-version-grid">
+                                                            <div className="admin-movie-form-group">
+                                                                <label>
+                                                                    Tên phiên bản *
+                                                                </label>
+
+                                                                <input
+                                                                    type="text"
+                                                                    maxLength="100"
+                                                                    value={version.versionName}
+                                                                    onChange={(event) =>
+                                                                        handleVersionChange(
+                                                                            index,
+                                                                            "versionName",
+                                                                            event.target.value
+                                                                        )
+                                                                    }
+                                                                    placeholder="Ví dụ: 2D - Bản gốc"
+                                                                />
+                                                            </div>
+
+                                                            <div className="admin-movie-form-group">
+                                                                <label>
+                                                                    Ngôn ngữ âm thanh *
+                                                                </label>
+
+                                                                <input
+                                                                    type="text"
+                                                                    maxLength="50"
+                                                                    value={version.audioLanguage}
+                                                                    onChange={(event) =>
+                                                                        handleVersionChange(
+                                                                            index,
+                                                                            "audioLanguage",
+                                                                            event.target.value
+                                                                        )
+                                                                    }
+                                                                    placeholder="Ví dụ: Tiếng Việt"
+                                                                />
+                                                            </div>
+
+                                                            <div className="admin-movie-form-group">
+                                                                <label>
+                                                                    Ngôn ngữ phụ đề
+                                                                </label>
+
+                                                                <input
+                                                                    type="text"
+                                                                    maxLength="50"
+                                                                    value={version.subtitleLanguage}
+                                                                    onChange={(event) =>
+                                                                        handleVersionChange(
+                                                                            index,
+                                                                            "subtitleLanguage",
+                                                                            event.target.value
+                                                                        )
+                                                                    }
+                                                                    placeholder="Ví dụ: Tiếng Việt"
+                                                                />
+                                                            </div>
+
+                                                            <div className="admin-movie-form-group">
+                                                                <label>
+                                                                    Loại phiên bản *
+                                                                </label>
+
+                                                                <select
+                                                                    value={version.versionType}
+                                                                    onChange={(event) =>
+                                                                        handleVersionChange(
+                                                                            index,
+                                                                            "versionType",
+                                                                            event.target.value
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {VERSION_TYPE_OPTIONS.map(
+                                                                        (option) => (
+                                                                            <option
+                                                                                key={option.value}
+                                                                                value={option.value}
+                                                                            >
+                                                                                {option.label}
+                                                                            </option>
+                                                                        )
+                                                                    )}
+                                                                </select>
+                                                            </div>
+                                                        </div>
+
+                                                        <label className="admin-movie-version-status">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={version.status}
+                                                                onChange={(event) =>
+                                                                    handleVersionChange(
+                                                                        index,
+                                                                        "status",
+                                                                        event.target.checked
+                                                                    )
+                                                                }
+                                                            />
+
+                                                            <span>
+                                                                Phiên bản đang hoạt động
+                                                            </span>
+                                                        </label>
+                                                    </div>
+                                                )
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Thời lượng */}
                                 <div className="admin-movie-form-group">

@@ -197,7 +197,7 @@ namespace ViewBookCinemas.API.Controllers
         }
 
         // GET: api/movies/genre/1
-        [HttpGet("genre/{genreId:int}")]
+        [HttpGet("genre/1")]
         [AllowAnonymous]
         public async Task<IActionResult> GetMoviesByGenre(int genreId)
         {
@@ -370,6 +370,13 @@ namespace ViewBookCinemas.API.Controllers
 
                 return NoContent();
             }
+            catch (InvalidOperationException exception)
+            {
+                return Conflict(new
+                {
+                    message = exception.Message
+                });
+            }
             catch (DbUpdateException exception)
                 when (exception.InnerException is SqlException sqlException
                       && sqlException.Number == 547)
@@ -377,8 +384,8 @@ namespace ViewBookCinemas.API.Controllers
                 return Conflict(new
                 {
                     message =
-                        "Không thể xóa phim này vì phim đang được sử dụng trong dữ liệu hệ thống (ví dụ: đánh giá, lịch chiếu hoặc lịch sử đặt vé). " +
-                        "Để bảo toàn dữ liệu, vui lòng chuyển trạng thái phim thành 'Ngừng chiếu' thay vì xóa."
+                        "Không thể xóa phim vì dữ liệu liên quan vẫn đang được sử dụng. " +
+                        "Để bảo toàn dữ liệu hệ thống và lịch sử đặt vé, vui lòng chuyển trạng thái phim thành 'Ngừng chiếu'."
                 });
             }
         }
