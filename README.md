@@ -1,5 +1,6 @@
-# 🎬 ViewBookCinemas (VBC)
-
+# Xây dựng Website bán vé xem phim -  ViewBookCinemas (VBC)
+# Nguyễn Nhất Hào - 236115 
+# Lớp : DH23TIN07
 <p align="center">
   <strong>Chạm vé – Chạm cảm xúc</strong>
   <br/>
