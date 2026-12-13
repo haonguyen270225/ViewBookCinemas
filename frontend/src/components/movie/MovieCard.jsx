@@ -2,44 +2,61 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import {
+    getVideoSource,
+    getVideoEmbedUrl
+} from "../../utils/videoUrl.js";
+
 import "./MovieCard.css";
 
 //=================== Component Movie Card ========================
 
 function MovieCard({ movie }) {
-
     const [isPreviewing, setIsPreviewing] = useState(false);
 
     const videoRef = useRef(null);
 
-    const hasTrailer = Boolean(movie.trailerUrl);
+    const videoSource = getVideoSource(movie.trailerUrl);
 
-    //=================== Xử lý phát video Preview ========================
+    const hasTrailer = videoSource.type !== "none";
+
+    const isEmbeddedVideo = [
+        "youtube",
+        "google-drive",
+        "vimeo"
+    ].includes(videoSource.type);
+
+    const previewUrl = isEmbeddedVideo
+        ? getVideoEmbedUrl(videoSource, {
+            autoplay: true,
+            muted: true,
+            controls: false,
+            loop: true
+        })
+        : "";
+
+    //=================== Phát video trực tiếp ========================
 
     useEffect(() => {
-
         const video = videoRef.current;
 
-        if (!isPreviewing || !hasTrailer || !video) {
+        if (!isPreviewing || isEmbeddedVideo || !video) {
             return;
         }
 
         video.currentTime = 0;
 
-        const playPromise = video.play();
-
-        if (playPromise !== undefined) {
-            playPromise.catch(() => {
-                // Trình duyệt có thể từ chối autoplay.
-            });
-        }
+        video.play().catch(() => {});
 
         return () => {
             video.pause();
             video.currentTime = 0;
         };
-
-    }, [isPreviewing, hasTrailer, movie.trailerUrl]);
+    }, [
+        isPreviewing,
+        isEmbeddedVideo,
+        movie.trailerUrl
+    ]);
 
     //=================== Xử lý Hover ========================
 
@@ -75,11 +92,9 @@ function MovieCard({ movie }) {
             onFocusCapture={handleFocus}
             onBlurCapture={handleBlur}
         >
-
             {/*=================== Poster ========================*/}
 
             <div className="movie-card__poster-wrapper">
-
                 <img
                     src={movie.poster}
                     alt={movie.title}
@@ -89,16 +104,30 @@ function MovieCard({ movie }) {
                 {/*=================== Video Preview ========================*/}
 
                 {isPreviewing && hasTrailer && (
-                    <video
-                        ref={videoRef}
-                        className="movie-card__preview-video"
-                        src={movie.trailerUrl}
-                        poster={movie.poster}
-                        muted
-                        loop
-                        playsInline
-                        preload="auto"
-                    />
+                    <>
+                        {isEmbeddedVideo ? (
+                            <iframe
+                                key={previewUrl}
+                                className="movie-card__preview-video"
+                                src={previewUrl}
+                                title={`Trailer ${movie.title}`}
+                                allow="autoplay; encrypted-media; picture-in-picture"
+                                referrerPolicy="strict-origin-when-cross-origin"
+                            />
+                        ) : (
+                            <video
+                                ref={videoRef}
+                                className="movie-card__preview-video"
+                                src={videoSource.url}
+                                poster={movie.poster}
+                                muted
+                                loop
+                                playsInline
+                                autoPlay
+                                preload="metadata"
+                            />
+                        )}
+                    </>
                 )}
 
                 {/*=================== Preview Label ========================*/}
@@ -124,13 +153,11 @@ function MovieCard({ movie }) {
                         {movie.status}
                     </span>
                 )}
-
             </div>
 
             {/*=================== Movie Information ========================*/}
 
             <div className="movie-card__content">
-
                 <h5 className="movie-card__title">
                     {movie.title}
                 </h5>
@@ -140,7 +167,6 @@ function MovieCard({ movie }) {
                 </p>
 
                 <div className="movie-card__info">
-
                     <span>
                         <i className="bi bi-clock"></i>
                         {" "}{movie.duration} phút
@@ -152,7 +178,6 @@ function MovieCard({ movie }) {
                             {" "}{movie.rating}
                         </span>
                     )}
-
                 </div>
 
                 {/*=================== Detail Button ========================*/}
@@ -163,9 +188,7 @@ function MovieCard({ movie }) {
                 >
                     Xem chi tiết
                 </Link>
-
             </div>
-
         </div>
     );
 }

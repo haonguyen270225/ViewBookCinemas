@@ -4,6 +4,11 @@ import { Link, useParams } from "react-router-dom";
 
 import { getMovieById } from "../../services/movieService.js";
 
+import {
+    getVideoSource,
+    getVideoEmbedUrl
+} from "../../utils/videoUrl.js";
+
 import MovieReviews from "../../components/movie/MovieReviews/MovieReviews.jsx";
 
 import Navbar from "../../components/layout/Navbar.jsx";
@@ -99,10 +104,7 @@ function MovieDetail() {
                         Thử lại
                     </button>
 
-                    <Link
-                        to="/movies"
-                        className="btn-back-movies"
-                    >
+                    <Link to="/movies" className="btn-back-movies">
                         Quay lại danh sách phim
                     </Link>
                 </main>
@@ -122,14 +124,9 @@ function MovieDetail() {
                 <main className="movie-detail-not-found">
                     <h2>Không tìm thấy phim!</h2>
 
-                    <p>
-                        Phim bạn đang tìm kiếm không tồn tại.
-                    </p>
+                    <p>Phim bạn đang tìm kiếm không tồn tại.</p>
 
-                    <Link
-                        to="/movies"
-                        className="btn-back-movies"
-                    >
+                    <Link to="/movies" className="btn-back-movies">
                         Quay lại danh sách phim
                     </Link>
                 </main>
@@ -139,12 +136,26 @@ function MovieDetail() {
         );
     }
 
+    const videoSource = getVideoSource(movie.trailerUrl);
+
+    const isEmbeddedVideo = [
+        "youtube",
+        "google-drive",
+        "vimeo"
+    ].includes(videoSource.type);
+
+    const embeddedUrl = isEmbeddedVideo
+        ? getVideoEmbedUrl(videoSource, {
+            autoplay: false,
+            muted: false,
+            controls: true
+        })
+        : "";
+
     //=================== Hiển thị chi tiết phim ========================
 
     return (
         <>
-            {/*=================== Navbar ========================*/}
-
             <Navbar />
 
             <main className="movie-detail-page">
@@ -154,7 +165,6 @@ function MovieDetail() {
 
                     <Link to="/movies" className="movie-detail-back">
                         <span className="movie-detail-back-arrow">←</span>
-
                         <span>Quay lại danh sách phim</span>
                     </Link>
 
@@ -162,27 +172,16 @@ function MovieDetail() {
 
                     <div className="movie-detail-content">
 
-                        {/*=================== Poster phim ========================*/}
-
                         <div className="movie-detail-poster">
                             <img src={movie.poster} alt={movie.title} />
                         </div>
 
-                        {/*=================== Nội dung thông tin ========================*/}
-
                         <div className="movie-detail-info">
-
-                            {/* Trạng thái phim */}
-
                             <span className="movie-detail-status">
                                 {movie.status}
                             </span>
 
-                            {/* Tên phim */}
-
                             <h1>{movie.title}</h1>
-
-                            {/* Thông tin cơ bản */}
 
                             <div className="movie-detail-meta">
                                 {movie.ageRating && (
@@ -201,8 +200,6 @@ function MovieDetail() {
                                 )}
                             </div>
 
-                            {/*=================== Thể loại ========================*/}
-
                             {Array.isArray(movie.genres) && movie.genres.length > 0 && (
                                 <div className="movie-detail-genres">
                                     {movie.genres.map((genre, index) => (
@@ -210,8 +207,6 @@ function MovieDetail() {
                                     ))}
                                 </div>
                             )}
-
-                            {/*=================== Nội dung phim ========================*/}
 
                             <div className="movie-detail-description">
                                 <h3>Nội dung phim</h3>
@@ -221,8 +216,6 @@ function MovieDetail() {
                                         "Thông tin nội dung phim đang được cập nhật."}
                                 </p>
                             </div>
-
-                            {/*=================== Nút đặt vé ========================*/}
 
                             <Link
                                 to="/showtimes"
@@ -235,15 +228,28 @@ function MovieDetail() {
 
                     {/*=================== Trailer phim ========================*/}
 
-                    {movie.trailerUrl && (
+                    {videoSource.type !== "none" && (
                         <div className="movie-detail-trailer">
                             <h2>Trailer phim</h2>
 
-                            <video
-                                src={movie.trailerUrl}
-                                controls
-                                preload="metadata"
-                            />
+                            <div className="movie-detail-trailer-player">
+                                {isEmbeddedVideo ? (
+                                    <iframe
+                                        src={embeddedUrl}
+                                        title={`Trailer ${movie.title}`}
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                        allowFullScreen
+                                        referrerPolicy="strict-origin-when-cross-origin"
+                                    />
+                                ) : (
+                                    <video
+                                        src={videoSource.url}
+                                        controls
+                                        playsInline
+                                        preload="metadata"
+                                    />
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>
@@ -256,8 +262,6 @@ function MovieDetail() {
                     </div>
                 </section>
             </main>
-
-            {/*=================== Footer ========================*/}
 
             <Footer />
         </>

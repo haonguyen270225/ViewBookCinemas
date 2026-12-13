@@ -60,12 +60,14 @@
 .movie-card__preview-video {
     position: absolute;
     inset: 0;
+    z-index: 1;
 
     width: 100%;
     height: 100%;
 
     object-fit: cover;
 
+    border: none;
     background: #171717;
 
     pointer-events: none;
